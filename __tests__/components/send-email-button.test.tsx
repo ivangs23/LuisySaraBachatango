@@ -55,6 +55,7 @@ describe('SendEmailButton', () => {
     render(<SendEmailButton tipo="compra" refId="p1" label="Enviar" confirmar="?" />)
     fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/no se pudo enviar/i))
-    expect(screen.getByRole('button', { name: 'Enviar' })).toBeEnabled()
+    // El aviso puede pintarse un instante antes de que acabe la transición («Enviando…»).
+    expect(await screen.findByRole('button', { name: 'Enviar' })).toBeEnabled()
   })
 })
