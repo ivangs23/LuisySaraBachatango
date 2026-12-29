@@ -1,3 +1,5 @@
+import { isLocalSupabaseUrl } from '@/utils/supabase/local-url'
+
 /**
  * Throws if required production env vars are missing or malformed.
  * Called once at module load by webhook + login actions to fail loud
@@ -5,11 +7,14 @@
  *
  * Guards:
  *   - No-op outside production.
+ *   - No-op against the local Docker database, off Vercel: that is the E2E
+ *     build, which cannot have live keys.
  *   - No-op during Next build (NEXT_PHASE phase-production-build).
  */
 export function assertProdEnv(env: NodeJS.ProcessEnv = process.env): void {
   if (env.NODE_ENV !== 'production') return
   if (env.NEXT_PHASE === 'phase-production-build') return
+  if (!env.VERCEL && isLocalSupabaseUrl(env.NEXT_PUBLIC_SUPABASE_URL)) return
 
   const errors: string[] = []
 

@@ -66,6 +66,13 @@ function formatDate(iso?: string) {
   });
 }
 
+/** Las direcciones https:// del texto se pueden pulsar (formulario de desistimiento). */
+function conEnlaces(texto: string) {
+  return texto.split(/(https:\/\/[^\s]+[^\s.,;:)])/).map((t, i) =>
+    i % 2 === 1 ? <a key={i} href={t}>{t}</a> : t,
+  );
+}
+
 export default function LegalShell({
   chapter,
   eyebrow,
@@ -174,7 +181,7 @@ export default function LegalShell({
                 </h2>
                 <div className={styles.sectionBody}>
                   {s.paragraphs.map((p, i) => (
-                    <p key={i}>{p}</p>
+                    <p key={i}>{conEnlaces(p)}</p>
                   ))}
 
                   {s.bullets.length > 0 && (

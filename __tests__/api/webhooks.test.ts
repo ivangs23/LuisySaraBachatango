@@ -19,8 +19,15 @@ vi.mock('@/utils/stripe/server', () => ({
 }))
 
 // ── Supabase admin mock ────────────────────────────────────────────────────────
-const mockUpsert = vi.fn().mockResolvedValue({ error: null })
-const mockMaybySingle = vi.fn()
+// El upsert de suscripciones se espera tal cual; el de compras encadena .select().
+type Res = { data?: unknown; error: { code?: string; message: string } | null }
+const conSelect = (r: Res) => Object.assign(Promise.resolve(r), { select: () => Promise.resolve(r) })
+const mockUpsert = vi.fn((..._a: unknown[]) => conSelect({ data: [{ id: 'p1' }], error: null }))
+const mockSendConfirmation = vi.fn().mockResolvedValue(true)
+vi.mock('@/utils/email/purchase-confirmation', () => ({
+  sendPurchaseConfirmation: (...a: unknown[]) => mockSendConfirmation(...a),
+}))
+const mockMaybySingle = vi.fn().mockResolvedValue({ data: null, error: null })
 
 // update().eq().is() chain used in webhook to conditionally update stripe_customer_id
 const mockIs = vi.fn().mockResolvedValue({ error: null })
@@ -114,7 +121,7 @@ describe('POST /api/webhooks/stripe — checkout.session.completed', () => {
       type: 'checkout.session.completed',
       data: { object: makeSession({ metadata: { userId: 'user-1', courseId: 'course-1' } }) },
     })
-    mockUpsert.mockResolvedValueOnce({ error: null })
+    mockUpsert.mockReturnValueOnce(conSelect({ data: [{ id: 'p1' }], error: null }))
 
     const { POST } = await import('@/app/api/webhooks/stripe/route')
     const res = await POST(makeWebhookRequest())
@@ -210,8 +217,40 @@ describe('POST /api/webhooks/stripe — checkout.session.completed', () => {
     })
     const { POST } = await import('@/app/api/webhooks/stripe/route')
     await POST(makeWebhookRequest())
-    const payload = mockUpsert.mock.calls[0][0]
+    const payload = mockUpsert.mock.calls[0][0] as { source?: string }
     expect(payload.source).toBe('web')
+  })
+
+  describe('logueado: correo de confirmación', () => {
+    const comprar = async () => {
+      mockSendConfirmation.mockClear()
+      mockConstructEvent.mockReturnValueOnce({
+        type: 'checkout.session.completed',
+        data: { object: makeSession({ metadata: { userId: 'u1', courseId: 'c1', source: 'web' }, payment_status: 'paid' }) },
+      })
+      const { POST } = await import('@/app/api/webhooks/stripe/route')
+      return POST(makeWebhookRequest())
+    }
+
+    it('compra nueva: se manda, como cuenta que ya existía', async () => {
+      mockMaybySingle.mockResolvedValueOnce({ data: { email: 'ana@example.com', full_name: 'Ana' }, error: null })
+      expect((await comprar()).status).toBe(200)
+      expect(mockSendConfirmation).toHaveBeenCalledTimes(1)
+      expect(mockSendConfirmation).toHaveBeenCalledWith({ email: 'ana@example.com', fullName: 'Ana', existingAccount: true })
+    })
+
+    it('Stripe repite el aviso: no se manda otra vez', async () => {
+      mockUpsert.mockReturnValueOnce(conSelect({ data: [], error: null }))
+      expect((await comprar()).status).toBe(200)
+      expect(mockSendConfirmation).not.toHaveBeenCalled()
+    })
+
+    it('cobro duplicado: tampoco', async () => {
+      mockUpsert.mockReturnValueOnce(conSelect({ error: { code: '23505', message: 'dup' } }))
+      mockMaybySingle.mockResolvedValueOnce({ data: { id: 'p0', stripe_session_id: 'cs_otra', refunded_at: null }, error: null })
+      expect((await comprar()).status).toBe(200)
+      expect(mockSendConfirmation).not.toHaveBeenCalled()
+    })
   })
 
   it('logueado: course_purchases con error 23505 (UNIQUE constraint) → 200 idempotente', async () => {
@@ -219,7 +258,8 @@ describe('POST /api/webhooks/stripe — checkout.session.completed', () => {
       type: 'checkout.session.completed',
       data: { object: makeSession({ metadata: { userId: 'user-1', courseId: 'course-1' }, payment_status: 'paid' }) },
     })
-    mockUpsert.mockResolvedValueOnce({ error: { code: '23505', message: 'duplicate key' } })
+    mockUpsert.mockReturnValueOnce(conSelect({ error: { code: '23505', message: 'duplicate key' } }))
+    mockMaybySingle.mockResolvedValueOnce({ data: { id: 'p0', stripe_session_id: 'cs_otra', refunded_at: null }, error: null })
 
     const { POST } = await import('@/app/api/webhooks/stripe/route')
     const res = await POST(makeWebhookRequest())
@@ -231,7 +271,7 @@ describe('POST /api/webhooks/stripe — checkout.session.completed', () => {
       type: 'checkout.session.completed',
       data: { object: makeSession({ metadata: { userId: 'user-1', courseId: 'course-1' }, payment_status: 'paid' }) },
     })
-    mockUpsert.mockResolvedValueOnce({ error: { code: '40001', message: 'serialization error' } })
+    mockUpsert.mockReturnValueOnce(conSelect({ error: { code: '40001', message: 'serialization error' } }))
 
     const { POST } = await import('@/app/api/webhooks/stripe/route')
     const res = await POST(makeWebhookRequest())

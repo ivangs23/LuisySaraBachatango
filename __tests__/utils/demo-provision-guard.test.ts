@@ -20,6 +20,10 @@ describe('canProvisionInline', () => {
     expect(canProvisionInline({ triggeredByAdminCookie: false, supabaseUrl: OTHER })).toBe(true)
     expect(canProvisionInline({ triggeredByAdminCookie: false, supabaseUrl: PROD })).toBe(false)
   })
+  it('base de datos local: permitida', () => {
+    expect(canProvisionInline({ triggeredByAdminCookie: false, supabaseUrl: 'http://127.0.0.1:54321' })).toBe(true)
+    expect(canProvisionInline({ triggeredByAdminCookie: false, supabaseUrl: 'http://localhost.evil.com' })).toBe(false)
+  })
   it('unknown url with env-trigger fails closed', () => {
     expect(canProvisionInline({ triggeredByAdminCookie: false, supabaseUrl: undefined })).toBe(false)
     expect(canProvisionInline({ triggeredByAdminCookie: false, supabaseUrl: 'garbage' })).toBe(false)

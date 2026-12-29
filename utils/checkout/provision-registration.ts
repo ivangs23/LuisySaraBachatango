@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { sendPurchaseConfirmation } from '@/utils/email/purchase-confirmation'
 import { provisionGuestPurchase } from '@/utils/checkout/provision-guest'
 import { alertaCritica } from '@/utils/alerta'
+import { recordPurchase } from '@/utils/checkout/record-purchase'
 import { sesionLiquidada } from '@/utils/checkout/session-status'
 import { setPasswordUrl as buildSetPasswordUrl } from '@/utils/checkout/set-password-url'
 
@@ -194,24 +195,21 @@ export async function provisionFromPending(
     if (custErr) console.error('[provision] stripe_customer_id update failed for user=%s: %s', userId, custErr.message)
   }
 
-  // Purchase (idempotent). `.select('id')` reveals whether a GENUINE row was
-  // inserted (vs an idempotent duplicate) so the email fires exactly once.
-  const purchaseRow: Record<string, unknown> = {
+  // Purchase (idempotent). 'nueva' is the exactly-once signal for the email
+  // and for Meta.
+  const recorded = await recordPurchase(admin, {
     user_id: userId, course_id: courseId, stripe_session_id: session.id, amount_paid: amount, source: 'landing',
     // Permite al handler de charge.refunded/disputes localizar la compra.
     stripe_payment_intent: typeof session.payment_intent === 'string'
       ? session.payment_intent
       : session.payment_intent?.id ?? null,
-  }
-  if (opts.isDemo) purchaseRow.is_demo = true
-  const { data: inserted, error: purchaseError } = await admin.from('course_purchases')
-    .upsert(purchaseRow, { onConflict: 'stripe_session_id', ignoreDuplicates: true })
-    .select('id')
-  if (purchaseError) {
-    // 23505 = UNIQUE(user_id,course_id): user already owns this course via a
-    // DIFFERENT session -> double payment, no second product. Idempotent
-    // success, but flag distinctively as a refund candidate for ops. No email.
-    if (purchaseError.code === '23505') {
+    ...(opts.isDemo ? { is_demo: true } : {}),
+  }, session.created)
+  if (recorded.status === 'duplicada' || recorded.status === 'error') {
+    // User already owns this course via a DIFFERENT session -> double payment,
+    // no second product. Idempotent success, but flag distinctively as a refund
+    // candidate for ops. No email.
+    if (recorded.status === 'duplicada') {
       console.error('[double-charge candidate] session=%s user=%s course=%s', session.id, userId, courseId)
       // Devolver ok:true es correcto —no hay segundo producto que entregar y
       // reintentar no arregla nada—, pero alguien ha PAGADO DOS VECES. Sin este
@@ -226,9 +224,9 @@ export async function provisionFromPending(
       await admin.from('pending_registrations').delete().eq('id', pendingId)
       return { ok: true, userId: userId as string, created, genuineInsert: false }
     }
-    return { ok: false, reason: `purchase-error:${purchaseError.message}` }
+    return { ok: false, reason: `purchase-error:${recorded.message}` }
   }
-  const genuineInsert = Array.isArray(inserted) && inserted.length > 0
+  const genuineInsert = recorded.status === 'nueva'
 
   // Consume the pending row (last data op).
   await admin.from('pending_registrations').delete().eq('id', pendingId)

@@ -12,6 +12,7 @@ const { mockConstructEvent, mockProvision, mockSend } = vi.hoisted(() => ({
   mockSend: vi.fn(),
 }))
 
+vi.mock('server-only', () => ({}))
 vi.mock('@/utils/stripe/server', () => ({
   stripe: { webhooks: { constructEvent: mockConstructEvent }, subscriptions: { retrieve: vi.fn() } },
 }))

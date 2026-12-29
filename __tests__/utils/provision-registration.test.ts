@@ -59,7 +59,11 @@ function makeAdmin(opts: {
       if (table === 'course_purchases') {
         return {
           upsert: (payload: unknown) => { calls.purchaseUpsert.push(payload); return { select: () => Promise.resolve(opts.purchaseError ? { data: null, error: opts.purchaseError } : { data: purchaseInserted, error: null }) } },
-          select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: opts.existingPurchase ?? null }) }) }),
+          select: () => ({ eq: () => ({
+            maybeSingle: async () => ({ data: opts.existingPurchase ?? null }),
+            // Compra previa por usuario y curso, tras un 23505.
+            eq: () => ({ maybeSingle: async () => ({ data: { id: 'p0', stripe_session_id: 'cs_otra', refunded_at: null }, error: null }) }),
+          }) }),
         }
       }
       throw new Error('unexpected table ' + table)

@@ -8,9 +8,9 @@ import { provisionGuestPurchase } from '@/utils/checkout/provision-guest';
 import { provisionFromPending } from '@/utils/checkout/provision-registration';
 import { alertaCritica } from '@/utils/alerta';
 import { sesionLiquidada } from '@/utils/checkout/session-status';
-import { attributionFromMetadata } from '@/utils/analytics/meta-attribution';
-import { sendPurchaseToMeta } from '@/utils/analytics/meta-capi';
-import { isDemoMode } from '@/utils/demo/mode';
+import { recordPurchase } from '@/utils/checkout/record-purchase';
+import { reportPurchaseToMeta } from '@/utils/analytics/report-purchase';
+import { sendPurchaseConfirmation } from '@/utils/email/purchase-confirmation';
 
 assertProdEnv();
 
@@ -21,44 +21,6 @@ function getSupabaseAdmin() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!
   );
-}
-
-/**
- * Reporta la compra a la API de conversiones de Meta.
- *
- * Envuelve la llamada en un try/catch propio aunque `sendPurchaseToMeta` ya
- * prometa no lanzar: este webhook es el que da acceso al curso a quien acaba de
- * pagar, y ninguna herramienta de medición puede ponerlo en riesgo. Si Meta
- * está caída, el comprador no se entera.
- *
- * El `event_id` es el id de la sesión de Stripe, el mismo que manda el píxel
- * desde /gracias: así Meta se queda con una sola de las dos.
- */
-async function reportarCompraAMeta(session: Stripe.Checkout.Session): Promise<void> {
-  try {
-    const attribution = attributionFromMetadata(session.metadata as Record<string, string> | null);
-    const outcome = await sendPurchaseToMeta(
-      {
-        eventId: session.id,
-        eventTime: Math.floor(Date.now() / 1000),
-        eventSourceUrl: `${process.env.NEXT_PUBLIC_BASE_URL ?? ''}/gracias`,
-        email: session.customer_details?.email ?? null,
-        fullName: session.customer_details?.name ?? null,
-        value: (session.amount_total ?? 0) / 100,
-        currency: (session.currency ?? 'eur').toUpperCase(),
-        contentName: 'Curso Bachatango',
-        attribution,
-      },
-      { isDemo: isDemoMode() },
-    );
-    if (!outcome.sent && outcome.reason !== 'no-consent' && outcome.reason !== 'demo') {
-      // 'no-consent' y 'demo' son funcionamiento correcto, no incidencias.
-      console.warn('[meta-capi] compra no reportada (%s) session=%s', outcome.reason, session.id);
-    }
-  } catch (e) {
-    console.error('[meta-capi] excepción reportando la compra session=%s: %s',
-      session.id, e instanceof Error ? e.message : String(e));
-  }
 }
 
 export async function POST(req: Request) {
@@ -94,7 +56,7 @@ export async function POST(req: Request) {
         // La compra, contada también desde el servidor. Va DESPUÉS de
         // aprovisionar y sin `await` bloqueante sobre el resultado del alta:
         // el acceso del alumno ya está concedido pase lo que pase aquí.
-        await reportarCompraAMeta(session);
+        await reportPurchaseToMeta(session);
       }
       if (!result.ok) {
         // Non-retryable reasons (validation/idempotent) -> 200. DB/create errors -> 500 for Stripe retry.
@@ -163,33 +125,28 @@ export async function POST(req: Request) {
       // One-time course purchase — idempotent on stripe_session_id (UNIQUE).
       // No pre-check needed: concurrent Stripe retries collapse via ON CONFLICT.
       if (sesionLiquidada(session)) {
-        const { error } = await supabase
-          .from('course_purchases')
-          .upsert(
-            {
-              user_id: userId,
-              course_id: courseId,
-              stripe_session_id: session.id,
-              stripe_payment_intent: typeof session.payment_intent === 'string'
-                ? session.payment_intent
-                : session.payment_intent?.id ?? null,
-              amount_paid: session.amount_total ?? null,
-              source: session.metadata?.source ?? 'web',
-            },
-            { onConflict: 'stripe_session_id', ignoreDuplicates: true }
-          );
+        const result = await recordPurchase(supabase, {
+          user_id: userId,
+          course_id: courseId,
+          stripe_session_id: session.id,
+          stripe_payment_intent: typeof session.payment_intent === 'string'
+            ? session.payment_intent
+            : session.payment_intent?.id ?? null,
+          amount_paid: session.amount_total ?? null,
+          source: session.metadata?.source ?? 'web',
+        }, session.created);
 
-        // 23505 = UNIQUE(user_id,course_id): el usuario ya posee el curso →
-        // idempotente (200), no 500 (que provocaría reintentos infinitos de Stripe).
-        if (error?.code === '23505') {
+        // Ya tenía el curso por otro pago: 200, no 500 (que provocaría
+        // reintentos infinitos de Stripe), y aviso para devolver el dinero.
+        if (result.status === 'duplicada') {
           alertaCritica('Cobro duplicado: el comprador ya tenía el curso, hay que reembolsar', {
             sessionId: session.id,
             userId,
             courseId,
           });
         }
-        if (error && error.code !== '23505') {
-          console.error('Error saving course purchase:', error);
+        if (result.status === 'error') {
+          console.error('Error saving course purchase:', result.message);
           // Este camino NO se autorrepara: /api/checkout manda al comprador a
           // /profile, y profile/actions.ts se niega a aprovisionar a propósito
           // ("el webhook es la única fuente de verdad"). Stripe reintenta unos
@@ -200,10 +157,22 @@ export async function POST(req: Request) {
             sessionId: session.id,
             userId,
             courseId,
-            codigo: error.code,
-            mensaje: error.message,
+            codigo: result.code,
+            mensaje: result.message,
           });
           return new NextResponse('Database Error', { status: 500 });
+        }
+        // Las condiciones prometen confirmar cada compra por correo. Quien
+        // compra con la sesión iniciada no lo recibía.
+        if (result.status === 'nueva') {
+          const { data: perfil } = await supabase
+            .from('profiles').select('email, full_name').eq('id', userId).maybeSingle();
+          const email = perfil?.email ?? session.customer_details?.email ?? null;
+          if (email) {
+            await sendPurchaseConfirmation({
+              email, fullName: perfil?.full_name ?? null, existingAccount: true,
+            });
+          }
         }
       }
     } else {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import Link from 'next/link';
 import FormPrivacyNotice from './FormPrivacyNotice';
 import { useFormStatus } from 'react-dom';
 import { useConsent } from '@/context/ConsentContext';
@@ -27,6 +28,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   digital_execution_required: 'Marca la casilla de acceso inmediato para continuar.',
   rate: 'Has hecho varios intentos seguidos. Espera un minuto y vuelve a probar.',
   stripe: 'No hemos podido abrir el pago. Inténtalo de nuevo en un momento.',
+  owned: 'Ya tienes este curso con este correo: no hace falta pagar otra vez.',
   course: 'Ese curso no está disponible ahora mismo.',
   account_creation_failed: 'No hemos podido preparar tu compra. Inténtalo de nuevo.',
 };
@@ -87,6 +89,7 @@ export default function LandingCheckoutForm({
       {message && (
         <p ref={errorRef} role="alert" tabIndex={-1} id="lc-form-error" className={styles.error}>
           {message}
+          {error === 'owned' && <> <Link href="/login">Entra en tu cuenta</Link>.</>}
         </p>
       )}
 

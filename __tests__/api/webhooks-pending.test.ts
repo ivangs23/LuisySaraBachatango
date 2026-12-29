@@ -5,6 +5,7 @@ const { mockConstructEvent, mockProvision, mockDelete } = vi.hoisted(() => ({
   mockProvision: vi.fn().mockResolvedValue({ ok: true, userId: 'u1', created: true }),
   mockDelete: vi.fn().mockResolvedValue({ error: null }),
 }))
+vi.mock('server-only', () => ({}))
 vi.mock('@/utils/stripe/server', () => ({ stripe: { webhooks: { constructEvent: mockConstructEvent }, subscriptions: { retrieve: vi.fn() } } }))
 vi.mock('@/utils/env/validate-prod', () => ({ assertProdEnv: () => {} }))
 vi.mock('@/utils/checkout/provision-registration', () => ({ provisionFromPending: (...a: unknown[]) => mockProvision(...a) }))

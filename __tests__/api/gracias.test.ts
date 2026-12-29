@@ -24,18 +24,78 @@ vi.mock('@/utils/supabase/server', () => ({
 }))
 
 vi.mock('@supabase/supabase-js', () => ({
-  createClient: vi.fn().mockReturnValue({ auth: { admin: { generateLink: mockGenerateLink } } }),
+  createClient: vi.fn().mockReturnValue({
+    auth: { admin: { generateLink: mockGenerateLink } },
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => mockYaConcedida() }) }) }),
+  }),
 }))
 
 // El píxel de compra es un componente de cliente con su propio test
 // (purchase-tracking.test.tsx); aquí solo interesa el texto de la página.
+const { mockAfter, mockReport, mockProvisionPending, mockYaConcedida } = vi.hoisted(() => ({
+  mockAfter: vi.fn((f: () => unknown) => f()),
+  mockReport: vi.fn(),
+  mockProvisionPending: vi.fn(),
+  mockYaConcedida: vi.fn().mockResolvedValue({ data: null }),
+}))
+vi.mock('next/server', () => ({ after: (f: () => unknown) => mockAfter(f) }))
+vi.mock('@/utils/analytics/report-purchase', () => ({ reportPurchaseToMeta: (...a: unknown[]) => mockReport(...a) }))
+vi.mock('@/utils/checkout/provision-registration', () => ({ provisionFromPending: (...a: unknown[]) => mockProvisionPending(...a) }))
 vi.mock('@/app/gracias/PurchaseTracking', () => ({ default: () => null }))
 
 import { renderToStaticMarkup } from 'react-dom/server'
 import GraciasPage from '@/app/gracias/page'
 import { stripe } from '@/utils/stripe/server'
 
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  vi.clearAllMocks()
+  mockProvisionPending.mockResolvedValue({ ok: true, userId: 'u1', created: true, genuineInsert: false })
+})
+
+describe('/gracias: venta a Meta y cupón del 100 %', () => {
+  const abrir = async (over: Record<string, unknown> = {}) => {
+    vi.mocked(stripe.checkout.sessions.retrieve).mockResolvedValue({
+      id: 'cs_1', payment_status: 'paid', amount_total: 11900, currency: 'eur',
+      customer_details: { email: 'buyer@example.com' }, ...over,
+    } as unknown as Stripe.Response<Stripe.Checkout.Session>)
+    const el = await GraciasPage({ searchParams: Promise.resolve({ session_id: 'cs_1' }) })
+    return renderToStaticMarkup(el)
+  }
+
+  it('si llega antes que el webhook y guarda la compra, la reporta ella', async () => {
+    mockProvisionPending.mockResolvedValueOnce({ ok: true, userId: 'u1', created: true, genuineInsert: true })
+    await abrir()
+    expect(mockReport).toHaveBeenCalledTimes(1)
+    expect(mockReport.mock.calls[0][0].id).toBe('cs_1')
+  })
+
+  it('si el webhook llegó primero, no la repite', async () => {
+    mockYaConcedida.mockResolvedValueOnce({ data: { id: 'p1' } })
+    await abrir()
+    expect(mockProvisionPending).not.toHaveBeenCalled()
+    expect(mockReport).not.toHaveBeenCalled()
+  })
+
+  it('si coinciden y guardó el webhook, tampoco', async () => {
+    await abrir()
+    expect(mockProvisionPending).toHaveBeenCalledTimes(1)
+    expect(mockReport).not.toHaveBeenCalled()
+  })
+
+  it('cupón del 100 %: da el acceso y lo confirma, sin hablar de pago', async () => {
+    const html = await abrir({ payment_status: 'no_payment_required', amount_total: 0 })
+    expect(mockProvisionPending).toHaveBeenCalledTimes(1)
+    expect(html).toContain('¡Ya tienes el curso!')
+    expect(html).toContain('b***@e***.com')
+    expect(html).not.toContain('Pago recibido')
+  })
+
+  it('sin pagar: ni acceso ni confirmación', async () => {
+    const html = await abrir({ payment_status: 'unpaid' })
+    expect(mockProvisionPending).not.toHaveBeenCalled()
+    expect(html).toContain('Si has completado un pago')
+  })
+})
 
 describe('/gracias', () => {
   it('sesión pagada: muestra el email del comprador ENMASCARADO (M7: no ser un oráculo de emails)', async () => {

@@ -10,6 +10,7 @@
 .button:hover { background: var(--primary-hover); }
 .note { font: var(--small); color: var(--text-muted); margin-top: var(--spacing-sm); }
 .error { color: #ff8a8a; font: var(--small); }
+.error a { color: inherit; text-decoration: underline; }
 
 .checkboxRow {
   display: flex;

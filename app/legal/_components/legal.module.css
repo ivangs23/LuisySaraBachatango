@@ -349,6 +349,12 @@
   max-width: 60ch;
 }
 
+.sectionBody p a {
+  color: var(--text-main);
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
 .sectionBody p strong,
 .sectionBody p em {
   color: var(--text-main);

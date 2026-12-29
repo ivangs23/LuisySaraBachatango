@@ -7,6 +7,7 @@ import { rateLimit, rateLimitKey } from '@/utils/rate-limit';
 import { getClientIp } from '@/utils/auth/client-ip';
 import { isTestPurchaseMode, readTestCookie } from '@/utils/demo/test-mode';
 import { canProvisionInline } from '@/utils/checkout/demo-provision-guard';
+import { ownsCourse } from '@/utils/checkout/record-purchase';
 import { randomUUID } from 'node:crypto';
 
 export async function POST(req: Request) {
@@ -50,6 +51,11 @@ export async function POST(req: Request) {
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.SUPABASE_SERVICE_ROLE_KEY!,
     );
+
+    // Ya lo tiene: al curso, sin abrir un segundo pago que habría que devolver.
+    if (await ownsCourse(supabaseAdmin, user.id, courseId)) {
+      return NextResponse.json({ url: `/courses/${courseId}`, alreadyOwned: true });
+    }
 
     // Modo demo: simula la compra del usuario logueado (sin Stripe).
     if (await isTestPurchaseMode()) {

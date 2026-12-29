@@ -17,9 +17,13 @@ function makeAdmin(opts: {
   // re-lookup tras invite (si se usa)
   maybeSingle.mockResolvedValueOnce({ data: opts.reFetchId ? { id: opts.reFetchId } : null, error: null })
 
-  const eq = vi.fn().mockReturnValue({ maybeSingle })
+  // La compra previa se busca por usuario y curso: dos filtros.
+  const compraPrevia = vi.fn().mockResolvedValue({ data: { id: 'p0', stripe_session_id: 'cs_otra', refunded_at: null }, error: null })
+  const eq = vi.fn().mockReturnValue({ maybeSingle, eq: () => ({ maybeSingle: compraPrevia }) })
   const select = vi.fn().mockReturnValue({ eq })
-  const upsert = vi.fn().mockResolvedValue({ error: opts.purchaseError ?? null })
+  const upsert = vi.fn().mockReturnValue({
+    select: async () => ({ data: opts.purchaseError ? null : [{ id: 'p1' }], error: opts.purchaseError ?? null }),
+  })
   const is = vi.fn().mockResolvedValue({ error: null })
   const updateEq = vi.fn().mockReturnValue({ is })
   const update = vi.fn().mockReturnValue({ eq: updateEq })
