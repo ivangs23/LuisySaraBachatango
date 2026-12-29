@@ -45,7 +45,7 @@ beforeEach(() => {
   h.getUserById.mockResolvedValue({ data: { user: { last_sign_in_at: null } }, error: null })
   h.filas = {
     course_purchases: { user_id: 'u1', is_demo: false, refunded_at: null },
-    profiles: { email: 'Jose@Example.com', full_name: 'Jose Juan' },
+    profiles: { email: 'Jose@Example.com', full_name: 'Jose Juan', digital_execution_consent_at: '2026-10-20T10:00:00Z' },
     newsletter_subscribers: { consent_source: 'clase_gratis', unsubscribed_at: null },
   }
 })
@@ -71,6 +71,7 @@ describe('resendPurchaseEmail', () => {
       existingAccount: false,
       setPasswordUrl: expect.stringContaining('/auth/confirm?token_hash=tok123&type=recovery&next=/reset-password'),
       accountHasNoPassword: true,
+      digitalExecutionConsentAt: '2026-10-20T10:00:00Z',
     })
   })
 

@@ -30,6 +30,17 @@ describe('sendPurchaseConfirmation', () => {
     const body = JSON.parse(fetchMock.mock.calls[0][1].body)
     expect(body.html).toMatch(/cuenta/i)
   })
+  it('confirma la renuncia al desistimiento, con fecha y condiciones, solo si consta', async () => {
+    await sendPurchaseConfirmation({ email: 'a@example.com', fullName: null, existingAccount: true, digitalExecutionConsentAt: '2026-12-28T23:30:00Z' })
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body)
+    for (const parte of [body.html, body.text]) {
+      // 23:30 UTC ya es día 29 en España.
+      expect(parte).toContain('El 29 de diciembre de 2026 pediste el acceso inmediato')
+      expect(parte).toContain('/legal/terms')
+    }
+    await sendPurchaseConfirmation({ email: 'a@example.com', fullName: null, existingAccount: true })
+    expect(fetchMock.mock.calls[1][1].body).not.toContain('desistimiento')
+  })
   it('sends a plain-text alternative alongside the HTML', async () => {
     // Un correo sin text/plain puntúa peor en los filtros antispam y es lo
     // único que ven los clientes que bloquean HTML.

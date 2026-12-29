@@ -113,7 +113,7 @@ describe('POST /api/checkout — course purchase validation', () => {
       is: vi.fn().mockReturnThis(),
     })
     const { POST } = await import('@/app/api/checkout/route')
-    const res = await POST(makeRequest({ courseId: 'course-1' }))
+    const res = await POST(makeRequest({ courseId: 'course-1', acceptDigitalExecution: true }))
     expect(res.status).toBe(400)
   })
 
@@ -128,7 +128,7 @@ describe('POST /api/checkout — course purchase validation', () => {
       is: vi.fn().mockReturnThis(),
     })
     const { POST } = await import('@/app/api/checkout/route')
-    const res = await POST(makeRequest({ courseId: 'course-1' }))
+    const res = await POST(makeRequest({ courseId: 'course-1', acceptDigitalExecution: true }))
     expect(res.status).toBe(400)
   })
 
@@ -155,7 +155,7 @@ describe('POST /api/checkout — web only', () => {
   it('anónimo (sin sesión) con courseId → 401 (no guest checkout)', async () => {
     mockGetUser.mockResolvedValue({ data: { user: null } })
     const { POST } = await import('@/app/api/checkout/route')
-    const res = await POST(makeRequest({ courseId: 'course-1' }))
+    const res = await POST(makeRequest({ courseId: 'course-1', acceptDigitalExecution: true }))
     expect(res.status).toBe(401)
     expect(mockSessionCreate).not.toHaveBeenCalled()
   })
@@ -168,9 +168,9 @@ describe('POST /api/checkout — web only', () => {
     })
     mockSessionCreate.mockResolvedValue({ id: 'cs_web', url: 'https://checkout.stripe.com/web' })
     const { POST } = await import('@/app/api/checkout/route')
-    const res = await POST(makeRequest({ courseId: 'course-1' }))
+    const res = await POST(makeRequest({ courseId: 'course-1', acceptDigitalExecution: true }))
     expect(res.status).toBe(200)
-    expect(mockSessionCreate.mock.calls[0][0].metadata).toEqual(expect.objectContaining({ userId: 'user-1', courseId: 'course-1', source: 'web' }))
+    expect(mockSessionCreate.mock.calls[0][0].metadata).toEqual(expect.objectContaining({ userId: 'user-1', courseId: 'course-1', source: 'web', digital_execution_consent_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) }))
     expect(mockSessionCreate.mock.calls[0][0].allow_promotion_codes).toBe(true)
   })
 })
@@ -191,7 +191,7 @@ describe('POST /api/checkout — demo web', () => {
       single: vi.fn().mockResolvedValue({ data: { title: 'Curso', price_eur: 49, is_published: true }, error: null }),
     })
     const { POST } = await import('@/app/api/checkout/route')
-    const res = await POST(makeRequest({ courseId: 'course-1' }))
+    const res = await POST(makeRequest({ courseId: 'course-1', acceptDigitalExecution: true }))
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.url).toBe('/courses/course-1')
@@ -208,6 +208,22 @@ describe('POST /api/checkout — demo web', () => {
     )
   })
 
+  it('sin la casilla de acceso inmediato no se abre el pago', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'user-1', email: 'u@test.com' } } })
+    mockSupabaseFrom.mockReturnValue({
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      single: vi.fn().mockResolvedValue({ data: { title: 'Curso', price_eur: 49, is_published: true }, error: null }),
+    })
+    const { POST } = await import('@/app/api/checkout/route')
+    for (const valor of [undefined, false, 'on']) {
+      const res = await POST(makeRequest({ courseId: 'course-1', acceptDigitalExecution: valor }))
+      expect(res.status).toBe(400)
+    }
+    expect(mockSessionCreate).not.toHaveBeenCalled()
+    expect(mockAdminUpsert).not.toHaveBeenCalled()
+  })
+
   it('ya tiene el curso: va al curso, sin abrir otro pago', async () => {
     mockOwned.mockResolvedValueOnce({ data: { id: 'p1' }, error: null })
     mockGetUser.mockResolvedValue({ data: { user: { id: 'user-1', email: 'u@test.com' } } })
@@ -217,7 +233,7 @@ describe('POST /api/checkout — demo web', () => {
       single: vi.fn().mockResolvedValue({ data: { title: 'Curso', price_eur: 49, is_published: true }, error: null }),
     })
     const { POST } = await import('@/app/api/checkout/route')
-    const res = await POST(makeRequest({ courseId: 'course-1' }))
+    const res = await POST(makeRequest({ courseId: 'course-1', acceptDigitalExecution: true }))
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ url: '/courses/course-1', alreadyOwned: true })
     expect(mockSessionCreate).not.toHaveBeenCalled()
@@ -233,7 +249,7 @@ describe('POST /api/checkout — demo web', () => {
     })
     mockAdminUpsert.mockResolvedValue({ error: { code: '23505', message: 'duplicate' } })
     const { POST } = await import('@/app/api/checkout/route')
-    const res = await POST(makeRequest({ courseId: 'course-1' }))
+    const res = await POST(makeRequest({ courseId: 'course-1', acceptDigitalExecution: true }))
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.url).toBe('/courses/course-1')
@@ -248,7 +264,7 @@ describe('POST /api/checkout — demo web', () => {
     })
     mockAdminUpsert.mockResolvedValue({ error: { code: '40001', message: 'serialization error' } })
     const { POST } = await import('@/app/api/checkout/route')
-    const res = await POST(makeRequest({ courseId: 'course-1' }))
+    const res = await POST(makeRequest({ courseId: 'course-1', acceptDigitalExecution: true }))
     expect(res.status).toBe(500)
     const body = await res.json()
     expect(body.error).toBe('Error al simular la compra.')
@@ -263,7 +279,7 @@ describe('POST /api/checkout — demo web', () => {
       single: vi.fn().mockResolvedValue({ data: { title: 'Curso', price_eur: 49, is_published: true }, error: null }),
     })
     const { POST } = await import('@/app/api/checkout/route')
-    const res = await POST(makeRequest({ courseId: 'course-1' }))
+    const res = await POST(makeRequest({ courseId: 'course-1', acceptDigitalExecution: true }))
     expect(res.status).toBe(403)
     expect(mockAdminUpsert).not.toHaveBeenCalled()
   })

@@ -32,7 +32,7 @@ function makeAdmin(opts: {
   /** Simula que generateLink devuelve un `error` real (rate limit, fallo transitorio...). */
   generateLinkError?: { message: string; status?: number }
 } = {}) {
-  const calls = { profileColumns: [] as unknown[], customerId: [] as unknown[], purchaseUpsert: [] as unknown[], pendingDelete: [] as string[], createUser: [] as unknown[],
+  const calls = { digitalConsent: [] as unknown[], profileColumns: [] as unknown[], customerId: [] as unknown[], purchaseUpsert: [] as unknown[], pendingDelete: [] as string[], createUser: [] as unknown[],
     getUserById: [] as string[], confirmed: [] as string[], generateLink: [] as unknown[] }
   const seq = opts.profileSequence
   let seqI = 0
@@ -50,6 +50,11 @@ function makeAdmin(opts: {
         return {
           select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: nextProfile() }) }) }),
           update: (payload: Record<string, unknown>) => {
+            // Solo la fecha de la casilla: tiene su propio filtro «si aún no hay».
+            if (Object.keys(payload).join() === 'digital_execution_consent_at') {
+              calls.digitalConsent.push(payload)
+              return { eq: () => ({ is: () => Promise.resolve({ error: null }) }) }
+            }
             const isCustomerId = 'stripe_customer_id' in payload
             if (isCustomerId) calls.customerId.push(payload); else calls.profileColumns.push(payload)
             return { eq: () => isCustomerId ? { is: () => Promise.resolve({ error: null }) } : Promise.resolve({ error: null }) }
@@ -125,7 +130,7 @@ describe('provisionFromPending', () => {
     expect(admin.__calls.purchaseUpsert[0]).toEqual(expect.objectContaining({ user_id: 'u-new', course_id: 'course-1', stripe_session_id: 'cs_1', amount_paid: 9900, source: 'landing' }))
     expect(admin.__calls.purchaseUpsert[0]).not.toHaveProperty('is_demo')
     expect(admin.__calls.pendingDelete).toEqual(['pend-1'])
-    expect(sendMock).toHaveBeenCalledWith({ email: 'ana@example.com', fullName: 'Ana', existingAccount: false })
+    expect(sendMock).toHaveBeenCalledWith({ email: 'ana@example.com', fullName: 'Ana', existingAccount: false, digitalExecutionConsentAt: '2026-07-14T10:00:00Z' })
   })
   it('existing account CON consentimiento ya registrado: no crea usuario ni pisa columnas; emails (existing)', async () => {
     // Un usuario genuinamente preexistente ya tiene terms_accepted_at → no backfill.
@@ -136,7 +141,9 @@ describe('provisionFromPending', () => {
     expect(admin.__calls.profileColumns).toEqual([]) // no pisa a un usuario que ya tiene consentimiento
     expect(admin.__calls.purchaseUpsert[0]).toEqual(expect.objectContaining({ user_id: 'u-old' }))
     expect(admin.__calls.pendingDelete).toEqual(['pend-1'])
-    expect(sendMock).toHaveBeenCalledWith({ email: 'ana@example.com', fullName: 'Ana', existingAccount: true })
+    expect(sendMock).toHaveBeenCalledWith({ email: 'ana@example.com', fullName: 'Ana', existingAccount: true, digitalExecutionConsentAt: '2026-07-14T10:00:00Z' })
+    // La fila pendiente se borra: la fecha tiene que quedar en el perfil.
+    expect(admin.__calls.digitalConsent).toEqual([{ digital_execution_consent_at: '2026-07-14T10:00:00Z' }])
   })
 
   it('cuenta preexistente SIN confirmar: la confirma, o el comprador no podría entrar', async () => {

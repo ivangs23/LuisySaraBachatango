@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { sendPurchaseConfirmation } from '@/utils/email/purchase-confirmation'
 import { provisionGuestPurchase } from '@/utils/checkout/provision-guest'
 import { alertaCritica } from '@/utils/alerta'
+import { saveDigitalExecutionConsent } from '@/utils/legal/digital-execution'
 import { recordPurchase } from '@/utils/checkout/record-purchase'
 import { sesionLiquidada } from '@/utils/checkout/session-status'
 import { setPasswordUrl as buildSetPasswordUrl } from '@/utils/checkout/set-password-url'
@@ -188,6 +189,12 @@ export async function provisionFromPending(
     if (profErr) console.error('[provision] profile columns update failed for user=%s: %s', userId, profErr.message)
   }
 
+  // Quien ya tenía cuenta no pasa por el bloque de arriba, y la fila pendiente
+  // se borra: sin esto se perdía la fecha en que aceptó la casilla.
+  if (!shouldWriteProfile) {
+    await saveDigitalExecutionConsent(admin, userId as string, pending.digital_execution_consent_at as string | null)
+  }
+
   if (session.customer) {
     const { error: custErr } = await admin.from('profiles')
       .update({ stripe_customer_id: session.customer as string })
@@ -285,6 +292,7 @@ export async function provisionFromPending(
       // `setPasswordUrl`, así una llamada de la rama normal sigue
       // comparando igual frente a un objeto con solo los campos que importan.
       accountHasNoPassword: passwordless || undefined,
+      digitalExecutionConsentAt: (pending.digital_execution_consent_at as string | null) ?? null,
     })
   }
 

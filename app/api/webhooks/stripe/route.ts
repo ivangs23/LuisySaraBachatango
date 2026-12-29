@@ -9,6 +9,7 @@ import { provisionFromPending } from '@/utils/checkout/provision-registration';
 import { alertaCritica } from '@/utils/alerta';
 import { sesionLiquidada } from '@/utils/checkout/session-status';
 import { recordPurchase } from '@/utils/checkout/record-purchase';
+import { DIGITAL_EXECUTION_META, saveDigitalExecutionConsent } from '@/utils/legal/digital-execution';
 import { reportPurchaseToMeta } from '@/utils/analytics/report-purchase';
 import { sendPurchaseConfirmation } from '@/utils/email/purchase-confirmation';
 
@@ -165,12 +166,15 @@ export async function POST(req: Request) {
         // Las condiciones prometen confirmar cada compra por correo. Quien
         // compra con la sesión iniciada no lo recibía.
         if (result.status === 'nueva') {
+          const consentAt = session.metadata?.[DIGITAL_EXECUTION_META] ?? null;
+          await saveDigitalExecutionConsent(supabase, userId, consentAt);
           const { data: perfil } = await supabase
             .from('profiles').select('email, full_name').eq('id', userId).maybeSingle();
           const email = perfil?.email ?? session.customer_details?.email ?? null;
           if (email) {
             await sendPurchaseConfirmation({
               email, fullName: perfil?.full_name ?? null, existingAccount: true,
+              digitalExecutionConsentAt: consentAt,
             });
           }
         }

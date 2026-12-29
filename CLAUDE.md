@@ -126,6 +126,12 @@ otherwise reopening an old `/gracias` URL would give refunded access back. Both
 checkouts call `ownsCourse()` first and never open a payment for a course the
 buyer already has.
 
+Both checkouts require the immediate-access checkbox (art. 103.m RDL 1/2007;
+`utils/legal/digital-execution.ts`), enforced on the server. Its date goes to
+`session.metadata`, to `profiles.digital_execution_consent_at` (first one wins)
+and into the confirmation email: the law only drops the 14-day withdrawal right
+if the buyer also gets that confirmation.
+
 `STRIPE_CONFIG` in [utils/stripe/config.ts](utils/stripe/config.ts) holds subscription price IDs. Currency is always EUR.
 
 ### Transactional Email Monitoring (`/admin/correos`)
