@@ -44,6 +44,26 @@ Two course types control access:
 
 Videos are served by Mux. The `lessons` table stores a `mux_asset_id` + `mux_playback_id`. The lesson page (server component) checks access (admin, purchase, or subscription covering the course's month/year), then signs a short-lived JWT via `signPlaybackToken()` (`utils/mux/server.ts`) and passes it to `<MuxPlayer>`.
 
+**Replacing a video never takes the old one down.** While a new file uploads, the
+lesson keeps its asset, playback id and `mux_status = 'ready'`; only
+`mux_upload_id` points at the pending upload. `promoteUpload()`
+([utils/mux/lesson-video.ts](utils/mux/lesson-video.ts)) swaps them when Mux is
+done, called by whichever arrives first, the Mux webhook or the edit page's
+polling (`/api/mux/status/[lessonId]`), and only then deletes the old asset.
+`mux_upload_id` is the lock: clear it from the row **before** discarding an
+upload in Mux, or a video could be published and deleted at once.
+
+`deleteLesson` ([app/courses/delete-lesson-action.ts](app/courses/delete-lesson-action.ts))
+refuses lessons with sub-lessons and the two emailed ones (`EXTRA_FREE_LESSON_IDS`).
+
+### Admin panel queries
+
+`course_purchases`, `subscriptions`, `submissions` and `lesson_progress` reference
+`auth.users`, not `profiles`: embedding `profiles(...)` in them fails with PGRST200.
+Use `peopleById()` ([utils/admin/fetch-all.ts](utils/admin/fetch-all.ts)). Read
+whole tables with `fetchAll()` (PostgREST stops at 1,000 rows) and check errors with
+`orThrow()`: a failed query must reach `app/admin/error.tsx`, never render as zeros.
+
 ### Offer Display (struck-through price + spots)
 
 `utils/courses/offer.ts` is the single place that decides what an offer looks

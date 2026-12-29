@@ -1,0 +1,19 @@
+.intro { margin: 0 0 1rem; max-width: 70ch; font-size: 0.9rem; color: rgba(var(--text-rgb), 0.75); }
+.empty { padding: 2rem; text-align: center; color: rgba(var(--text-rgb), 0.65); }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+.card { padding: 1rem 1.1rem; border: 1px solid rgba(var(--primary-rgb), 0.15); border-radius: 10px; }
+.head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 1rem; }
+.person { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
+.name { margin: 0; font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
+.email { font-size: 0.85rem; color: rgba(var(--text-rgb), 0.7); overflow-wrap: anywhere; }
+.meta { display: flex; align-items: center; gap: 0.6rem; font-size: 0.8rem; color: rgba(var(--text-rgb), 0.65); }
+.badge {
+  padding: 0.12rem 0.55rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600;
+  background: rgba(var(--primary-rgb), 0.15); color: rgba(var(--primary-rgb), 1);
+}
+/* El mensaje es texto de un desconocido: se respetan sus saltos de línea y una
+   palabra larguísima no puede romper la página. */
+.message { margin: 0.8rem 0; font-size: 0.92rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.reply { display: inline-block; padding: 0.35rem 0; font-size: 0.88rem; font-weight: 600; color: rgba(var(--primary-rgb), 1); }
+.pages { display: flex; justify-content: space-between; gap: 1rem; margin-top: 1rem; font-size: 0.88rem; }
+.pages a { color: rgba(var(--primary-rgb), 1); }

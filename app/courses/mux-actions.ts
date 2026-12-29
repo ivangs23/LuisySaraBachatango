@@ -3,6 +3,7 @@
 import { createClient } from '@/utils/supabase/server'
 import { requireAdmin as requireAdminGuard, AdminGuardError } from '@/utils/auth/require-admin'
 import { mux } from '@/utils/mux/server'
+import { deleteAsset, discardUpload } from '@/utils/mux/lesson-video'
 import {
   buildDirectUploadParams,
   buildAudioTrackPayload,
@@ -31,120 +32,90 @@ async function requireAdmin() {
   }
 }
 
+/**
+ * Prepara la subida de un vídeo. Si la lección ya tiene uno publicado, sigue
+ * publicado hasta que el nuevo esté listo (ver utils/mux/lesson-video.ts).
+ */
 export async function createMuxUpload(lessonId: string, origin: string) {
   const { supabase, error } = await requireAdmin()
   if (error) return { error }
 
   const { data: lesson } = await supabase
     .from('lessons')
-    .select('id, mux_asset_id, course_id')
+    .select('id, mux_asset_id, mux_upload_id, mux_status, course_id')
     .eq('id', lessonId)
     .single()
   if (!lesson) return { error: 'Lección no encontrada' }
 
-  // If an asset already exists, delete it first to avoid orphaned storage.
-  if (lesson.mux_asset_id) {
-    try {
-      await mux.video.assets.delete(lesson.mux_asset_id)
-    } catch (err) {
-      console.error('Failed to delete previous Mux asset:', err)
-      // Non-fatal: proceed with new upload.
-    }
+  let upload
+  try {
+    upload = await mux.video.uploads.create(buildDirectUploadParams(origin, lessonId))
+  } catch (err) {
+    console.error('[createMuxUpload] Mux no respondió:', err)
+    return { error: 'No se pudo preparar la subida. Inténtalo de nuevo.' }
   }
 
-  const upload = await mux.video.uploads.create(buildDirectUploadParams(origin, lessonId))
-
-  const { error: dbErr } = await supabase
+  const replacing = lesson.mux_status === 'ready' && !!lesson.mux_asset_id
+  const { data: saved, error: dbErr } = await supabase
     .from('lessons')
-    .update({
-      mux_upload_id: upload.id,
-      mux_asset_id: null,
-      mux_playback_id: null,
-      mux_status: 'preparing',
-    })
+    .update(
+      replacing
+        ? { mux_upload_id: upload.id }
+        : { mux_upload_id: upload.id, mux_asset_id: null, mux_playback_id: null, mux_status: 'preparing' },
+    )
     .eq('id', lessonId)
+    .select('mux_asset_id')
+    .single()
 
-  if (dbErr) return { error: dbErr.message }
+  if (dbErr) {
+    await discardUpload(upload.id, null)
+    return { error: dbErr.message }
+  }
+
+  // Lo que quedara de un intento anterior. `saved` y no `lesson`: si aquel
+  // intento se publicó entre medias, su vídeo es ahora el bueno.
+  if (lesson.mux_upload_id) await discardUpload(lesson.mux_upload_id, saved.mux_asset_id)
+  if (!replacing && lesson.mux_asset_id) await deleteAsset(lesson.mux_asset_id)
 
   revalidatePath(`/courses/${lesson.course_id}/${lessonId}/edit`)
 
   return { uploadUrl: upload.url, uploadId: upload.id }
 }
 
+/** Cancela la subida en curso. Un vídeo ya publicado no se toca. */
 export async function cancelMuxUpload(lessonId: string) {
   const { supabase, error } = await requireAdmin()
   if (error) return { error }
 
   const { data: lesson } = await supabase
     .from('lessons')
-    .select('id, mux_upload_id, mux_asset_id, course_id')
+    .select('id, mux_upload_id, mux_asset_id, mux_status, course_id')
     .eq('id', lessonId)
     .single()
   if (!lesson) return { error: 'Lección no encontrada' }
 
-  // If an asset already exists (preparing or ready), delete it. Mux will also
-  // cancel any pending upload tied to that asset.
-  if (lesson.mux_asset_id) {
-    try {
-      await mux.video.assets.delete(lesson.mux_asset_id)
-    } catch (err) {
-      console.error('[cancelMuxUpload] delete asset failed:', err)
-    }
-  } else if (lesson.mux_upload_id) {
-    try {
-      await mux.video.uploads.cancel(lesson.mux_upload_id)
-    } catch (err) {
-      console.error('[cancelMuxUpload] cancel upload failed:', err)
-    }
-  }
+  const published = lesson.mux_status === 'ready' && !!lesson.mux_asset_id
+  const uploadId = lesson.mux_upload_id as string | null
+  if (published && !uploadId) return { success: true as const }
 
-  const { error: dbErr } = await supabase
+  // Primero la fila, con la subida como condición: si justo ahora se está
+  // publicando, no se borra de Mux un vídeo que ya ven los alumnos.
+  const update = supabase
     .from('lessons')
-    .update({
-      mux_asset_id: null,
-      mux_playback_id: null,
-      mux_upload_id: null,
-      mux_status: 'pending_upload',
-    })
+    .update(
+      published
+        ? { mux_upload_id: null }
+        : { mux_asset_id: null, mux_playback_id: null, mux_upload_id: null, mux_status: 'pending_upload' },
+    )
     .eq('id', lessonId)
+  const { data: cleared, error: dbErr } = await (uploadId ? update.eq('mux_upload_id', uploadId) : update).select('id')
 
   if (dbErr) return { error: dbErr.message }
 
-  revalidatePath(`/courses/${lesson.course_id}/${lessonId}/edit`)
-  return { success: true as const }
-}
-
-export async function deleteMuxAsset(lessonId: string) {
-  const { supabase, error } = await requireAdmin()
-  if (error) return { error }
-
-  const { data: lesson } = await supabase
-    .from('lessons')
-    .select('id, mux_asset_id, course_id')
-    .eq('id', lessonId)
-    .single()
-  if (!lesson) return { error: 'Lección no encontrada' }
-
-  if (lesson.mux_asset_id) {
-    try {
-      await mux.video.assets.delete(lesson.mux_asset_id)
-    } catch (err) {
-      console.error('Failed to delete Mux asset:', err)
-      // Continue: the asset may already be gone; clear fields regardless.
-    }
+  if ((cleared ?? []).length > 0) {
+    if (uploadId) await discardUpload(uploadId, published ? lesson.mux_asset_id : null)
+    else if (!published && lesson.mux_asset_id) await deleteAsset(lesson.mux_asset_id)
   }
-
-  const { error: dbErr } = await supabase
-    .from('lessons')
-    .update({
-      mux_asset_id: null,
-      mux_playback_id: null,
-      mux_upload_id: null,
-      mux_status: 'pending_upload',
-    })
-    .eq('id', lessonId)
-
-  if (dbErr) return { error: dbErr.message }
 
   revalidatePath(`/courses/${lesson.course_id}/${lessonId}/edit`)
   return { success: true as const }

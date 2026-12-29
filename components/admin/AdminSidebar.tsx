@@ -17,6 +17,7 @@ import {
   FlaskConical,
   Megaphone,
   Mail,
+  MessageSquareText,
 } from 'lucide-react'
 import styles from './AdminSidebar.module.css'
 
@@ -44,6 +45,7 @@ export default function AdminSidebar({ pendingSubmissions, unsentEmails = 0, ema
       href: '/admin/correos', label: 'Correos', Icon: Mail,
       badge: emailOutage ? '!' : unsentEmails, alert: emailOutage || unsentEmails > 0,
     },
+    { href: '/admin/mensajes', label: 'Mensajes', Icon: MessageSquareText },
     { href: '/admin/cursos', label: 'Cursos', Icon: GraduationCap },
     { href: '/admin/eventos', label: 'Eventos', Icon: CalendarDays },
     { href: '/admin/comunidad', label: 'Comunidad', Icon: MessagesSquare },

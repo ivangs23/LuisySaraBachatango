@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import crypto from 'node:crypto'
 import { createClient as createSupabaseAdmin } from '@supabase/supabase-js'
+import { failUpload, promoteUpload } from '@/utils/mux/lesson-video'
 
 export const dynamic = 'force-dynamic'
 
@@ -62,7 +63,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'invalid_signature' }, { status: 401 })
   }
 
-  let event: { type?: string; data?: { id?: string; playback_ids?: { id: string; policy?: string }[] } }
+  let event: { type?: string; data?: { id?: string; upload_id?: string; playback_ids?: { id: string; policy?: string }[] } }
   try {
     event = JSON.parse(rawBody)
   } catch {
@@ -79,7 +80,13 @@ export async function POST(req: Request) {
     // gating por JWT si el orden cambiara (AUDITORIA-2026-07 B3).
     const ids = event.data?.playback_ids ?? []
     const playbackId = (ids.find(p => p.policy === 'signed') ?? ids[0])?.id ?? null
-    if (assetId) {
+    // Por la subida se encuentra la lección aunque nadie tenga abierta la página
+    // de edición; es lo que publica el vídeo nuevo en un cambio de vídeo.
+    const uploadId = event.data?.upload_id
+    const promoted = assetId && playbackId && uploadId
+      ? await promoteUpload(supabase, { uploadId, assetId, playbackId })
+      : false
+    if (assetId && !promoted) {
       await supabase
         .from('lessons')
         .update({ mux_status: 'ready', mux_playback_id: playbackId })
@@ -87,6 +94,7 @@ export async function POST(req: Request) {
     }
   } else if (event.type === 'video.asset.errored') {
     const assetId = event.data?.id
+    if (event.data?.upload_id) await failUpload(supabase, event.data.upload_id)
     if (assetId) {
       await supabase
         .from('lessons')

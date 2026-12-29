@@ -100,6 +100,8 @@ async function up() {
     NEXT_PUBLIC_BASE_URL: 'http://localhost:3000',
     STRIPE_SECRET_KEY: 'sk_test_dummy',
     STRIPE_WEBHOOK_SECRET: 'whsec_dummy',
+    // El Mux de mentira que arranca e2e/admin-panel.spec.ts.
+    MUX_BASE_URL: 'http://127.0.0.1:4010',
     MUX_TOKEN_ID: 'dummy',
     MUX_TOKEN_SECRET: 'dummy',
     MUX_SIGNING_KEY_ID: 'dummy',
