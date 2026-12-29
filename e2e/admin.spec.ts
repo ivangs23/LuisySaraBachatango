@@ -58,10 +58,10 @@ test.describe('Admin flows', () => {
 
     // After successful creation the action redirects to /courses/:cid/:lid/edit
     await page.waitForURL(/\/edit$/, { timeout: 10_000 })
-    await expect(page.getByRole('heading', { name: /Editar Lección/i })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /^Editar E2E smoke test/i, level: 1 })).toBeVisible()
 
     // VideoUploadWidget renders an h3 "Vídeo" regardless of upload status
-    await expect(page.getByRole('heading', { name: /^Vídeo$/i })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /^Vídeo$/i, level: 3 })).toBeVisible()
 
     // MuxTracksManager should NOT be visible yet (mux_status is 'pending_upload')
     await expect(page.getByRole('heading', { name: /Pistas de audio/i })).not.toBeVisible()
@@ -78,6 +78,6 @@ test.describe('Admin flows', () => {
 
     // MuxTracksManager renders two collapsible sections with these titles
     await expect(page.getByRole('heading', { name: /Pistas de audio/i })).toBeVisible()
-    await expect(page.getByRole('heading', { name: /Subtítulos/i })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Subtítulos', exact: true })).toBeVisible()
   })
 })

@@ -48,3 +48,39 @@ jobs:
           MUX_TOKEN_SECRET: ci-dummy-token-secret
           MUX_SIGNING_KEY_ID: ci-dummy-signing-key-id
           MUX_SIGNING_KEY_PRIVATE: ZHVtbXk=
+
+  # Recorridos en navegador como visitante, alumno y administrador, contra una
+  # base de datos local con la estructura de producción y datos inventados.
+  # No usa secretos ni toca ningún servicio real.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Start local database
+        run: npm run e2e:stack
+
+      - name: Browser tests
+        run: npm run e2e:local
+
+      - name: Upload report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

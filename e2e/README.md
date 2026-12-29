@@ -16,6 +16,22 @@ Smoke tests covering anonymous, authenticated, and admin flows across the main f
 
 Tests that require env vars **skip** automatically when those vars are missing.
 
+## Con base de datos local (recomendado, y lo que hace CI)
+
+Necesita Docker. No usa ni toca ningún proyecto en la nube.
+
+```bash
+npm run e2e:stack        # base de datos desde cero + datos inventados + .env.e2e
+npm run e2e:local        # compila la web y ejecuta todas las pruebas
+npm run e2e:stack:stop   # la borra
+```
+
+- La estructura sale de `supabase/migrations/` más la lista `AFTER_CANONICAL` de
+  `scripts/e2e-stack.mjs`. **Al añadir una migración, añádela también a esa lista.**
+- Los vídeos son ficticios. Con `E2E_REAL_VIDEO=1` y `E2E_BASE_URL` apuntando a
+  una web desplegada se comprueba además que el vídeo se reproduce.
+- `E2E_CHROMIUM_PATH` permite usar un Chromium ya instalado.
+
 ## Running
 
 ```bash

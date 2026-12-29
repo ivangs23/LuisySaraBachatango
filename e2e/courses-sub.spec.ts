@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test'
-const SP = process.env.SP!
 
 test('el subtítulo del catálogo es solo la promesa corta', async ({ page }) => {
   await page.goto('/courses')
@@ -14,5 +13,5 @@ test('el subtítulo del catálogo es solo la promesa corta', async ({ page }) =>
   // mensuales publicados — por eso no se afirma nada sobre su presencia.
   await expect(page.locator('h1').locator('..')).not.toContainText('4 clases por mes')
 
-  await page.screenshot({ path: `${SP}/courses-sub.png`, clip: { x: 0, y: 0, width: 1280, height: 620 } })
+  await page.screenshot({ path: test.info().outputPath('courses-sub.png'), clip: { x: 0, y: 0, width: 1280, height: 620 } })
 })

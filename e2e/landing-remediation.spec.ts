@@ -96,6 +96,14 @@ test.describe('Clase gratis pública', () => {
 
     const player = page.locator('mux-player')
     await expect(player).toBeVisible()
+  })
+
+  test('el vídeo llega a tener datos', async ({ page }) => {
+    // Los datos inventados no tienen un vídeo real en Mux: esta comprobación
+    // solo tiene sentido contra una web desplegada (E2E_REAL_VIDEO=1).
+    test.skip(process.env.E2E_REAL_VIDEO !== '1', 'E2E_REAL_VIDEO no está activado')
+    await page.goto('/clase-gratis')
+    const player = page.locator('mux-player')
 
     // El <video> interno del web component debe llegar a tener duración:
     // prueba de que Mux aceptó el JWT anónimo y sirvió el manifiesto.

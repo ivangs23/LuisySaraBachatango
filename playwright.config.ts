@@ -23,13 +23,17 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      use: {
+        ...devices['Desktop Chrome'],
+        // Para entornos con un Chromium propio (contenedores sin `playwright install`).
+        launchOptions: { executablePath: process.env.E2E_CHROMIUM_PATH || undefined },
+      },
     },
   ],
   webServer: process.env.E2E_BASE_URL ? undefined : {
     command: 'npm run build && npm run start',
     url: BASE_URL,
-    timeout: 120 * 1000,
+    timeout: 240 * 1000,
     reuseExistingServer: !process.env.CI,
   },
 })
