@@ -80,6 +80,35 @@ test('con sesión: pedir el pago de un curso que ya se tiene lleva al curso', as
   expect(await res.json()).toEqual({ url: `/courses/${CURSO}`, alreadyOwned: true })
 })
 
+test('con sesión: la casilla de acceso inmediato es obligatoria y queda guardada', async ({ page, request }) => {
+  const a = await alumno()
+  await loginAs(page, a.email, a.password)
+  await page.goto(`/courses/${CURSO}`)
+  const rechazar = page.getByRole('button', { name: 'Rechazar' })
+  if (await rechazar.isVisible()) await rechazar.click()
+
+  // Saltarse el navegador no sirve: el servidor también la pide.
+  expect((await page.request.post('/api/checkout', { data: { courseId: CURSO } })).status()).toBe(400)
+
+  const comprar = page.getByRole('button', { name: /Comprar curso/ })
+  await comprar.click()
+  await expect(page.locator('input[name=acceptDigitalExecution]:invalid')).toHaveCount(1)
+  expect(await compras(a.id)).toHaveLength(0)
+
+  await page.locator('input[name=acceptDigitalExecution]').check()
+  const pago = page.waitForResponse('**/api/checkout')
+  await comprar.click()
+  expect((await pago).status()).toBe(200)
+  await expect.poll(async () => (await compras(a.id)).length).toBe(1)
+
+  const b = await alumno()
+  const s = sesionWeb(b.id)
+  const aceptado = '2026-12-29T10:00:00+00:00'
+  await avisar(request, 'checkout.session.completed', { ...s, metadata: { ...s.metadata, digital_execution_consent_at: aceptado } })
+  const { data } = await db().from('profiles').select('digital_execution_consent_at').eq('id', b.id).single()
+  expect(data!.digital_execution_consent_at).toBe(aceptado)
+})
+
 test('Stripe repite el aviso, o llega un segundo pago: sigue habiendo una sola compra', async ({ request }) => {
   const a = await alumno()
   const s = sesionWeb(a.id)

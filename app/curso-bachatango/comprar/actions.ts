@@ -9,6 +9,7 @@ import { stripe } from '@/utils/stripe/server';
 import { STRIPE_CONFIG } from '@/utils/stripe/config';
 import { isTestPurchaseMode, readTestCookie } from '@/utils/demo/test-mode';
 import { canProvisionInline } from '@/utils/checkout/demo-provision-guard';
+import { DIGITAL_EXECUTION_META } from '@/utils/legal/digital-execution';
 import { ownsCourse } from '@/utils/checkout/record-purchase';
 import { provisionFromPending } from '@/utils/checkout/provision-registration';
 import { validateRegistration } from '@/utils/checkout/registration-validation';
@@ -112,6 +113,8 @@ export async function landingCheckout(formData: FormData): Promise<void> {
   // row consumed by pendingId; abandoned rows are reaped by the per-IP/day cap
   // above and the scheduled purge cron.
 
+  const digitalExecutionAt = new Date().toISOString();
+
   // Insert the pending row; its id is the opaque pendingId.
   const { data: pending, error: pendingErr } = await admin
     .from('pending_registrations')
@@ -131,7 +134,7 @@ export async function landingCheckout(formData: FormData): Promise<void> {
       // Evidencia del art. 103.m: se sella ANTES del pago, que es cuando el
       // usuario lo declaró. La validación ya rechaza el envío sin la casilla,
       // así que aquí siempre hay fecha.
-      digital_execution_consent_at: reg.acceptDigitalExecution ? new Date().toISOString() : null,
+      digital_execution_consent_at: reg.acceptDigitalExecution ? digitalExecutionAt : null,
       marketing_consent_at: reg.marketingConsent ? new Date().toISOString() : null,
       course_id: courseId, amount_expected: amountExpected,
     })
@@ -250,7 +253,7 @@ export async function landingCheckout(formData: FormData): Promise<void> {
       mode: 'payment',
       success_url: `${origin}/gracias?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/curso-bachatango`,
-      metadata: { courseId, source: 'landing', pendingId, ...attributionToMetadata(attribution) },
+      metadata: { courseId, source: 'landing', pendingId, [DIGITAL_EXECUTION_META]: digitalExecutionAt, ...attributionToMetadata(attribution) },
       allow_promotion_codes: true,
     });
     url = session.url;

@@ -42,7 +42,7 @@ export async function resendPurchaseEmail(purchaseId: string): Promise<ReenvioRe
   if (compra.refunded_at) return { ok: false, error: 'Está reembolsada: ya no tiene acceso al curso.' }
 
   const { data: perfil } = await sb
-    .from('profiles').select('email, full_name').eq('id', compra.user_id).maybeSingle()
+    .from('profiles').select('email, full_name, digital_execution_consent_at').eq('id', compra.user_id).maybeSingle()
   const email = perfil?.email ? String(perfil.email).toLowerCase() : null
   if (!email) return { ok: false, error: 'La cuenta no tiene email.' }
 
@@ -64,6 +64,7 @@ export async function resendPurchaseEmail(purchaseId: string): Promise<ReenvioRe
     existingAccount: haEntrado,
     setPasswordUrl: enlace,
     accountHasNoPassword: !haEntrado || undefined,
+    digitalExecutionConsentAt: (perfil?.digital_execution_consent_at as string | null) ?? null,
   })
   if (!ok) return { ok: false, error: NO_ACEPTADO }
   refrescar()

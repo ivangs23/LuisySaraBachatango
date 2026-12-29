@@ -222,11 +222,12 @@ describe('POST /api/webhooks/stripe — checkout.session.completed', () => {
   })
 
   describe('logueado: correo de confirmación', () => {
+    const ACEPTADO = '2026-12-29T10:00:00.000Z'
     const comprar = async () => {
       mockSendConfirmation.mockClear()
       mockConstructEvent.mockReturnValueOnce({
         type: 'checkout.session.completed',
-        data: { object: makeSession({ metadata: { userId: 'u1', courseId: 'c1', source: 'web' }, payment_status: 'paid' }) },
+        data: { object: makeSession({ metadata: { userId: 'u1', courseId: 'c1', source: 'web', digital_execution_consent_at: ACEPTADO }, payment_status: 'paid' }) },
       })
       const { POST } = await import('@/app/api/webhooks/stripe/route')
       return POST(makeWebhookRequest())
@@ -236,7 +237,11 @@ describe('POST /api/webhooks/stripe — checkout.session.completed', () => {
       mockMaybySingle.mockResolvedValueOnce({ data: { email: 'ana@example.com', full_name: 'Ana' }, error: null })
       expect((await comprar()).status).toBe(200)
       expect(mockSendConfirmation).toHaveBeenCalledTimes(1)
-      expect(mockSendConfirmation).toHaveBeenCalledWith({ email: 'ana@example.com', fullName: 'Ana', existingAccount: true })
+      expect(mockSendConfirmation).toHaveBeenCalledWith({
+        email: 'ana@example.com', fullName: 'Ana', existingAccount: true, digitalExecutionConsentAt: ACEPTADO,
+      })
+      expect(mockUpdate).toHaveBeenCalledWith({ digital_execution_consent_at: ACEPTADO })
+      expect(mockIs).toHaveBeenCalledWith('digital_execution_consent_at', null)
     })
 
     it('Stripe repite el aviso: no se manda otra vez', async () => {

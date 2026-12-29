@@ -8,6 +8,7 @@ import { getClientIp } from '@/utils/auth/client-ip';
 import { isTestPurchaseMode, readTestCookie } from '@/utils/demo/test-mode';
 import { canProvisionInline } from '@/utils/checkout/demo-provision-guard';
 import { ownsCourse } from '@/utils/checkout/record-purchase';
+import { DIGITAL_EXECUTION_META } from '@/utils/legal/digital-execution';
 import { randomUUID } from 'node:crypto';
 
 export async function POST(req: Request) {
@@ -24,7 +25,7 @@ export async function POST(req: Request) {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
 
-    const { courseId } = await req.json() as { courseId?: string };
+    const { courseId, acceptDigitalExecution } = await req.json() as { courseId?: string; acceptDigitalExecution?: boolean };
 
     // /api/checkout es SOLO para la web logueada. La landing usa su propio
     // formulario (/curso-bachatango/comprar → landingCheckout).
@@ -55,6 +56,11 @@ export async function POST(req: Request) {
     // Ya lo tiene: al curso, sin abrir un segundo pago que habría que devolver.
     if (await ownsCourse(supabaseAdmin, user.id, courseId)) {
       return NextResponse.json({ url: `/courses/${courseId}`, alreadyOwned: true });
+    }
+
+    // La casilla es obligatoria en el navegador; aquí es donde cuenta.
+    if (acceptDigitalExecution !== true) {
+      return NextResponse.json({ error: 'Marca la casilla de acceso inmediato para continuar.' }, { status: 400 });
     }
 
     // Modo demo: simula la compra del usuario logueado (sin Stripe).
@@ -102,7 +108,7 @@ export async function POST(req: Request) {
       mode: 'payment',
       success_url: `${origin}/profile?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/courses/${courseId}`,
-      metadata: { userId: user.id, courseId, source: 'web' },
+      metadata: { userId: user.id, courseId, source: 'web', [DIGITAL_EXECUTION_META]: new Date().toISOString() },
       allow_promotion_codes: true,
     });
 

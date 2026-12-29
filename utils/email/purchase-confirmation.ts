@@ -50,6 +50,12 @@ export async function sendPurchaseConfirmation(opts: {
    * AUDITORIA-2026-09, hallazgo 1).
    */
   accountHasNoPassword?: boolean
+  /**
+   * Cuándo marcó la casilla de acceso inmediato. El art. 103.m RDL 1/2007
+   * exige confirmárselo al comprador para que el derecho de desistimiento se
+   * pierda de verdad. Sin fecha no se afirma nada.
+   */
+  digitalExecutionConsentAt?: string | null
 }): Promise<boolean> {
   const nombre = opts.fullName ? esc(opts.fullName.split(' ')[0]) : null
   const saludo = nombre ? `Hola ${nombre},` : 'Hola,'
@@ -79,6 +85,14 @@ export async function sendPurchaseConfirmation(opts: {
   parrafos.push(
     'Tienes acceso de por vida a las 28 lecciones, así que puedes ir a tu ritmo y volver a cualquier módulo cuando quieras.',
   )
+
+  if (opts.digitalExecutionConsentAt) {
+    const fecha = new Intl.DateTimeFormat('es-ES', { dateStyle: 'long', timeZone: 'Europe/Madrid' })
+      .format(new Date(opts.digitalExecutionConsentAt))
+    parrafos.push(
+      `El ${fecha} pediste el acceso inmediato al curso y reconociste que, al comenzar la ejecución, pierdes el derecho de desistimiento de 14 días (art. 103.m RDL 1/2007). Aquí tienes las <a href="${BASE}/legal/terms" style="color:#a8823c;">condiciones de la compra</a>.`,
+    )
+  }
 
   const nota = opts.existingAccount
     ? `¿No recuerdas tu contraseña? <a href="${BASE}/forgot-password" style="color:#a8823c;">Recupérala aquí</a> en un minuto.`
