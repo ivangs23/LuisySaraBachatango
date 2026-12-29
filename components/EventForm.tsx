@@ -41,6 +41,8 @@ export default function EventForm({ initialData }: Props) {
   // Auto-fill end_date in create mode only — never overwrite the user's choice in edit mode.
   useEffect(() => {
     if (initialData) return
+    // Sincroniza con las fechas del formulario.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (startDate && !endDate) setEndDate(startDate)
   }, [initialData, startDate, endDate])
 

@@ -77,6 +77,8 @@ export default function ProfileForm({ profile }: { profile: Profile }) {
       youtube !== (profile.youtube || '') ||
       isAvatarChanged;
 
+    // `isDirty` no es derivable en render: guardar lo pone a false a mano.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsDirty(hasChanges);
   }, [
     fullName,

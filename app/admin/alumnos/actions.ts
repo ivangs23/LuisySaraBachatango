@@ -54,8 +54,10 @@ export async function sendNotification(userId: string, title: string, body: stri
   const { error } = await sb.from('notifications').insert({
     user_id: userId,
     title: t,
-    body: b,
-    type: 'admin_message',
+    // La columna es `message`, y el CHECK de `type` no admite tipos nuevos sin
+    // migración: 'generic' es el que la campana pinta con título y texto.
+    message: b || null,
+    type: 'generic',
   })
   if (error) throw error
   revalidatePath(`/admin/alumnos/${userId}`)

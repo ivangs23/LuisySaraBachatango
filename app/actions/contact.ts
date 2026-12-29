@@ -1,9 +1,11 @@
 'use server'
 
 import { headers } from 'next/headers'
+import { after } from 'next/server'
 import { createClient as createSupabaseAdmin } from '@supabase/supabase-js'
 import { rateLimit, rateLimitKey } from '@/utils/rate-limit'
 import { getClientIp } from '@/utils/auth/client-ip'
+import { sendContactNotification } from '@/utils/email/contact-notification'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const NAME_MAX = 100
@@ -40,6 +42,10 @@ export async function submitContact(formData: FormData): Promise<{ success: true
     console.error('[submitContact] db error', { code: error.code, message: error.message })
     return { error: 'server_error' }
   }
+
+  // Después de responder: el mensaje ya está guardado y quien escribe no tiene
+  // por qué esperar a Resend.
+  after(() => sendContactNotification({ name, email, message, inquiryType }))
 
   return { success: true }
 }

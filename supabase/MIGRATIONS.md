@@ -291,9 +291,9 @@ comprobación crítica es que `GET /rest/v1/profiles?select=role` con la anon ke
 
 ### Pendiente NO-SQL tras aplicar
 
-- **Stripe** → Developers → Webhooks → endpoint de prod: añadir los eventos
+- ✅ **Stripe** → Developers → Webhooks → endpoint de prod: eventos
   `charge.refunded`, `charge.dispute.created`, `charge.dispute.closed` (los usa
-  el handler de fix1).
+  el handler de fix1). Activados el 29-dic-2026.
 - **Supabase** → Authentication → Policies: activar **Leaked Password
   Protection** (advisor lo marca deshabilitado; es un toggle gratis, alto valor).
 

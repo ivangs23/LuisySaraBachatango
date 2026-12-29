@@ -61,6 +61,8 @@ export default function EventsClient({ events, isAdmin }: Props) {
     [events, locale],
   )
 
+  // Solo separa próximas y pasadas por día: un render más tarde da lo mismo.
+  // eslint-disable-next-line react-hooks/purity
   const now = Date.now()
   const upcoming = enriched.filter(ev => ev.presentation.endOfDayMs >= now)
   const past = enriched.filter(ev => ev.presentation.endOfDayMs < now)
