@@ -278,6 +278,8 @@
   word-break: break-word;
 }
 
+.draftTag { color: rgba(var(--primary-rgb), 1); font-weight: 600; }
+
 .lessonStatus {
   display: inline-flex;
   align-items: center;

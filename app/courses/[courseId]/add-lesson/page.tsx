@@ -42,7 +42,7 @@ export default async function AddLessonPage(props: { params: Promise<{ courseId:
       <AdminPanel
         number="01"
         title="Datos de la lección"
-        subtitle="Lo esencial para que aparezca en el índice del curso."
+        subtitle="Se crea como borrador: los alumnos no la ven hasta que la publiques."
       >
         <LessonForm
           courseId={params.courseId}

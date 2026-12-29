@@ -37,7 +37,7 @@ export default async function LessonPage(props: { params: Promise<{ courseId: st
   }
 
   // Sidebar lesson list: cached per-course for 5 min (same for every viewer).
-  const allLessons = await getCachedLessonsForCourse(params.courseId)
+  const courseLessons = await getCachedLessonsForCourse(params.courseId)
 
   // Batch 1: all queries that only need lessonId / courseId / userId.
   const [
@@ -69,6 +69,7 @@ export default async function LessonPage(props: { params: Promise<{ courseId: st
   if (lessonError || !lesson) notFound()
 
   const isAdmin = profile?.role === 'admin'
+  const allLessons = isAdmin ? courseLessons : courseLessons.filter(l => l.is_published)
   const lessonIds = allLessons.map(l => l.id)
 
   // Batch 2: queries that depend on batch 1 results (course dates, lesson IDs, assignment ID).

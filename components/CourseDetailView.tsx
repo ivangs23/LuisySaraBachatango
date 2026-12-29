@@ -42,8 +42,10 @@ export type CourseDetailLesson = {
   id: string;
   title: string;
   order: number;
-  release_date: string;
+  release_date: string | null;
   parent_lesson_id?: string | null;
+  /** false = borrador; solo le llega a un administrador. */
+  is_published: boolean;
 };
 
 type LessonNode = CourseDetailLesson & {
@@ -141,9 +143,11 @@ export default function CourseDetailView({
   fullName,
 }: Props) {
   const completedSet = new Set(completedLessonIds);
-  const completedCount = lessons.filter(l => completedSet.has(l.id)).length;
+  // Un administrador recibe también los borradores: se listan, pero no cuentan.
+  const published = lessons.filter(l => l.is_published);
+  const completedCount = published.filter(l => completedSet.has(l.id)).length;
   const progressPct =
-    lessons.length > 0 ? Math.round((completedCount / lessons.length) * 100) : 0;
+    published.length > 0 ? Math.round((completedCount / published.length) * 100) : 0;
   const lessonTree = buildLessonTree(lessons);
   const offer = buildOffer(course);
 
@@ -239,11 +243,11 @@ export default function CourseDetailView({
                 </span>
               </div>
 
-              {hasAccess && lessons.length > 0 && (
+              {hasAccess && published.length > 0 && (
                 <>
                   <div className={styles.heroStat}>
                     <span className={styles.heroStatValue}>
-                      {completedCount}/{lessons.length}
+                      {completedCount}/{published.length}
                     </span>
                     <span className={styles.heroStatLabel}>COMPLETADAS</span>
                   </div>
@@ -362,8 +366,8 @@ export default function CourseDetailView({
           <ol className={styles.lessonList}>
             {lessonTree.map((lesson, i) => {
               const isCompleted = completedSet.has(lesson.id);
-              const releaseDate = new Date(lesson.release_date);
-              const isReleased = releaseDate <= new Date();
+              const releaseDate = lesson.release_date ? new Date(lesson.release_date) : null;
+              const isReleased = !releaseDate || releaseDate <= new Date();
               const isChild = lesson.depth > 0;
               return (
                 <Reveal
@@ -391,12 +395,14 @@ export default function CourseDetailView({
                     <div className={styles.lessonInfo}>
                       <h3 className={styles.lessonTitle}>{lesson.title}</h3>
                       <p className={styles.lessonDate}>
-                        {isReleased ? 'Disponible' : 'Próximamente'} ·{' '}
-                        {releaseDate.toLocaleDateString('es-ES', {
+                        {!lesson.is_published
+                          ? 'Borrador · solo la ven los administradores'
+                          : isReleased ? 'Disponible' : 'Próximamente'}
+                        {lesson.is_published && releaseDate && ` · ${releaseDate.toLocaleDateString('es-ES', {
                           day: '2-digit',
                           month: 'long',
                           year: 'numeric',
-                        })}
+                        })}`}
                       </p>
                     </div>
                     <span

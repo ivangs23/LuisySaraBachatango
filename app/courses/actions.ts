@@ -34,7 +34,9 @@ export async function createLesson(formData: FormData) {
       title,
       description,
       "order": order,
-      release_date: new Date().toISOString(),
+      // Nace en borrador; la fecha la pone setLessonPublished al publicarla.
+      is_published: false,
+      release_date: null,
       thumbnail_url: thumbnailUrl || null,
       duration,
       is_free: isFree,
@@ -77,6 +79,19 @@ export async function updateLesson(formData: FormData) {
   const isFree = formData.get('isFree') === 'on'
   const parentLessonId = (formData.get('parentLessonId') as string | null) || null
   const expectedUpdatedAt = formData.get('expectedUpdatedAt') as string | null
+
+  // Una lección publicada no puede colgar de un borrador (ver setLessonPublished).
+  if (parentLessonId) {
+    const { data: pair, error: pairError } = await supabase
+      .from('lessons')
+      .select('id, is_published')
+      .in('id', [lessonId, parentLessonId])
+    if (pairError) return { error: 'No se pudo comprobar la lección padre. Inténtalo de nuevo.' }
+    const published = (id: string) => pair?.find((l) => l.id === id)?.is_published
+    if (published(lessonId) && published(parentLessonId) === false) {
+      return { error: 'La lección padre es un borrador. Publícala antes, o pasa esta a borrador.' }
+    }
+  }
 
   const update: Record<string, unknown> = {
     title,

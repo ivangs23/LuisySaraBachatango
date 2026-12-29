@@ -4,6 +4,7 @@ import LessonForm from '@/components/LessonForm'
 import VideoUploadWidget from '@/components/VideoUploadWidget'
 import MuxTracksManager from '@/components/MuxTracksManager'
 import AssignmentManager from '@/components/AssignmentManager'
+import PublishLessonButton from '@/components/PublishLessonButton'
 import DeleteLessonButton from '@/components/DeleteLessonButton'
 import { createSupabaseAdmin } from '@/utils/supabase/admin'
 import { listMuxTracks } from '@/utils/mux/tracks'
@@ -24,7 +25,7 @@ export default async function EditLessonPage(props: {
   const [{ data: lesson }, { data: topLevelLessons }, { data: assignment }] = await Promise.all([
     supabase
       .from('lessons')
-      .select('id, title, description, "order", thumbnail_url, duration, is_free, mux_asset_id, mux_playback_id, mux_status, mux_upload_id, parent_lesson_id, updated_at')
+      .select('id, title, description, "order", thumbnail_url, duration, is_free, is_published, mux_asset_id, mux_playback_id, mux_status, mux_upload_id, parent_lesson_id, updated_at')
       .eq('id', params.lessonId)
       .eq('course_id', params.courseId)
       .single(),
@@ -67,7 +68,7 @@ export default async function EditLessonPage(props: {
   const statusLabel: Record<typeof muxStatus, string> = {
     pending_upload: 'SIN VÍDEO',
     preparing: 'PROCESANDO',
-    ready: 'PUBLICADO',
+    ready: 'LISTO',
     errored: 'ERROR',
   }
 
@@ -79,12 +80,26 @@ export default async function EditLessonPage(props: {
       intro="Edita los datos, sube o reemplaza el vídeo, gestiona pistas y tareas asociadas. Cada bloque se guarda de forma independiente."
       back={{ href: `/courses/${params.courseId}/${params.lessonId}`, label: 'Volver a la lección' }}
       meta={[
+        { label: lesson.is_published ? 'PUBLICADA' : 'BORRADOR' },
         { icon: 'file', label: `Vídeo: ${statusLabel[muxStatus]}` },
         { label: lesson.is_free ? 'GRATUITA' : 'PREMIUM' },
       ]}
     >
       <AdminPanel
         number="01"
+        title="Visibilidad"
+        subtitle="Quién ve esta lección ahora mismo."
+      >
+        <PublishLessonButton
+          lessonId={lesson.id}
+          courseId={params.courseId}
+          isPublished={lesson.is_published}
+          hasVideo={muxStatus === 'ready'}
+        />
+      </AdminPanel>
+
+      <AdminPanel
+        number="02"
         title="Información de la lección"
         subtitle="Título, descripción, posición en el índice y jerarquía."
       >
@@ -97,7 +112,7 @@ export default async function EditLessonPage(props: {
       </AdminPanel>
 
       <AdminPanel
-        number="02"
+        number="03"
         title="Vídeo de la lección"
         subtitle="Sube el archivo a Mux. El vídeo se procesa en segundo plano y el reproductor se activa cuando esté listo."
       >
@@ -111,7 +126,7 @@ export default async function EditLessonPage(props: {
 
       {hasTracks && (
         <AdminPanel
-          number="03"
+          number="04"
           title="Subtítulos y pistas"
           subtitle="Añade pistas de subtítulos generadas o subidas. Los alumnos podrán activarlas desde el reproductor."
         >
@@ -120,7 +135,7 @@ export default async function EditLessonPage(props: {
       )}
 
       <AdminPanel
-        number={hasTracks ? '04' : '03'}
+        number={hasTracks ? '05' : '04'}
         title="Tarea asociada"
         subtitle="Crea una tarea opcional para que los alumnos entreguen práctica al terminar esta lección."
       >
@@ -132,7 +147,7 @@ export default async function EditLessonPage(props: {
       </AdminPanel>
 
       <AdminPanel
-        number={hasTracks ? '05' : '04'}
+        number={hasTracks ? '06' : '05'}
         title="Borrar la lección"
         subtitle="Se borra para siempre, con su vídeo. No se puede deshacer."
       >

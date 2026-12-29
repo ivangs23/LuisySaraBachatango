@@ -30,6 +30,8 @@ const CODE_RETRIES = 5
  * sesión del usuario daría un total menor que el real y un 100 % falso. Ningún
  * dato de lección sale de esta función: sólo números.
  *
+ * Los borradores no cuentan: el alumno no puede completar lo que no ve.
+ *
  * Idempotente: si ya hay fila, se devuelve `alreadyIssued` y no se toca nada —
  * ni el nombre ni la fecha de un documento ya expedido deben cambiar.
  */
@@ -69,6 +71,7 @@ export async function issueCompletion(
     .from('lessons')
     .select('id')
     .eq('course_id', courseId)
+    .eq('is_published', true)
 
   if (lessonsError) {
     console.error('issueCompletion: lessons count failed', lessonsError)

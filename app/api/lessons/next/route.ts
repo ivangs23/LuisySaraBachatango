@@ -31,6 +31,7 @@ export async function GET() {
   const { data: lesson, error } = await supabase
     .from('lessons')
     .select('id, title, order, release_date, course_id, thumbnail_url, is_free, courses!inner(is_published)')
+    .eq('is_published', true)
     .eq('courses.is_published', true)
     .gte('release_date', threeDaysAgo.toISOString())
     .lte('release_date', next24Hours.toISOString())

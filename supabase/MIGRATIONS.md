@@ -408,3 +408,24 @@ en el historial de Supabase). Validación:
 | `select` como `anon` | 0 filas (la tabla estaba vacía) |
 | `insert` como `anon` | `42501: new row violates row-level security policy` |
 | `insert` como `authenticated` | `42501: new row violates row-level security policy` |
+
+## Lecciones en borrador (`lessons.is_published`) — diciembre 2026 · ⏳ PENDIENTE
+
+**Fichero:** `supabase/2026_12_lesson_drafts.sql`
+
+Añade `lessons.is_published boolean not null default true` (todas las lecciones
+que ya existen siguen publicadas) y dos policies **RESTRICTIVE** de `SELECT`, en
+`lessons` y en `assignments`, que esconden los borradores a quien no es admin.
+Al ser restrictivas se suman con `AND` a las del acceso de pago, que no se tocan.
+
+🔒 Si se vuelve a ejecutar un fichero antiguo que recrea la policy de `SELECT` de
+`lessons`, los borradores siguen escondidos: la restrictiva es otra policy. No la
+borres pensando que está repetida.
+
+**Orden respecto al deploy:** aplicar **antes** de desplegar. El código pide la
+columna y no tiene alternativa sin ella: fallarían la ficha del curso, la lección
+y el temario de la landing. Aplicarla con el código anterior desplegado no cambia
+nada, porque la columna nace a `true`.
+
+Depende de `public.is_admin()`. Aditivo y re-aplicable. Validación y vuelta atrás,
+al final del propio fichero.

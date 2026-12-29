@@ -25,7 +25,7 @@ const COURSE = {
 
 /** Lo que la RLS deja ver a quien no ha comprado: solo las gratuitas. */
 const VISIBLES = [
-  { id: 'l1', title: 'Clase de muestra', order: 1, release_date: '2026-01-01', parent_lesson_id: null },
+  { id: 'l1', title: 'Clase de muestra', order: 1, release_date: '2026-01-01', parent_lesson_id: null, is_published: true },
 ]
 
 function renderView(props: Partial<React.ComponentProps<typeof CourseDetailView>> = {}) {
@@ -76,5 +76,14 @@ describe('CourseDetailView — número de lecciones', () => {
   it('el progreso sigue contando solo lo que el alumno ve', () => {
     renderView({ hasAccess: true, lessons: VISIBLES, lessonCount: 24, completedLessonIds: ['l1'] })
     expect(screen.getByText('1/1')).toBeInTheDocument()
+  })
+
+  it('los borradores se ven marcados, pero no cuentan para el progreso', () => {
+    const borrador = { id: 'l2', title: 'A medias', order: 2, release_date: null, parent_lesson_id: null, is_published: false }
+    renderView({ hasAccess: true, isAdmin: true, lessons: [...VISIBLES, borrador], lessonCount: 1, completedLessonIds: ['l1'] })
+    expect(screen.getByText('1/1')).toBeInTheDocument()
+    expect(screen.getByText('100%')).toBeInTheDocument()
+    expect(screen.getByText('A medias')).toBeInTheDocument()
+    expect(screen.getByText(/^Borrador · solo la ven/)).toBeInTheDocument()
   })
 })

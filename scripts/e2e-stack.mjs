@@ -34,6 +34,7 @@ const AFTER_CANONICAL = [
   '2026_09_profiles_created_at.sql',
   '2026_10_course_completions.sql',
   '2026_10_email_sends.sql',
+  '2026_12_lesson_drafts.sql',
 ]
 
 const supabase = (args, stdio) =>

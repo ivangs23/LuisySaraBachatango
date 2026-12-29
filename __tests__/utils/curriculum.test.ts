@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 vi.mock('server-only', () => ({}))
 
 const orderMock = vi.fn()
-const eqMock = vi.fn(() => ({ order: orderMock }))
+const eqMock = vi.fn((): unknown => ({ eq: eqMock, order: orderMock }))
 const selectMock = vi.fn(() => ({ eq: eqMock }))
 const fromMock = vi.fn(() => ({ select: selectMock }))
 
@@ -58,6 +58,12 @@ describe('getCurriculum', () => {
     expect(c.modules[0].title).toBe('INTRODUCCIÓN')
     expect(c.modules[0].lessons).toHaveLength(0)
     expect(c.modules[1].lessons.map((l) => l.id)).toEqual(['s1', 's2'])
+  })
+
+  it('no anuncia los borradores: lee con el service role, así que la RLS no los quita', async () => {
+    orderMock.mockResolvedValue({ data: ROWS, error: null })
+    await getCurriculum()
+    expect(eqMock).toHaveBeenCalledWith('is_published', true)
   })
 
   it('ordena los módulos por `order`', async () => {

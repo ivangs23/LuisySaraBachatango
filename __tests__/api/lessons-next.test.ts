@@ -7,7 +7,7 @@ const { mockGetUser, mockLessonSingle, mockHasAccess } = vi.hoisted(() => ({
 vi.mock('@/utils/supabase/server', () => ({
   createClient: vi.fn().mockResolvedValue({
     auth: { getUser: mockGetUser },
-    from: () => ({ select: () => ({ eq: () => ({ gte: () => ({ lte: () => ({ order: () => ({ limit: () => ({ maybeSingle: mockLessonSingle }) }) }) }) }) }) }),
+    from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ gte: () => ({ lte: () => ({ order: () => ({ limit: () => ({ maybeSingle: mockLessonSingle }) }) }) }) }) }) }) }),
   }),
 }))
 vi.mock('@/utils/auth/course-access', () => ({ hasCourseAccess: (...a: unknown[]) => mockHasAccess(...a) }))
