@@ -1,5 +1,6 @@
 import { createSupabaseAdmin } from '@/utils/supabase/admin'
 import { requireAdmin } from '@/utils/auth/require-admin'
+import { displayName, fetchAll, orThrow, peopleById } from '@/utils/admin/fetch-all'
 
 export type OverviewKpis = {
   totalStudents: number
@@ -14,6 +15,8 @@ export type OverviewKpis = {
   pendingSubmissions: number
   oldestPendingDays: number | null
 }
+
+type PlanType = '1month' | '6months' | '1year' | null
 
 const WEEK_MS = 7 * 86_400_000
 const DAY_MS = 86_400_000
@@ -59,18 +62,21 @@ export async function getOverviewKpis(): Promise<OverviewKpis> {
     sb.from('profiles').select('id', { count: 'exact', head: true }),
     sb.from('profiles').select('id', { count: 'exact', head: true }).gte('created_at', weekAgo),
     sb.from('profiles').select('id', { count: 'exact', head: true }).gte('created_at', dayAgo),
-    sb.from('subscriptions')
-      .select('plan_type')
-      .in('status', ['active', 'trialing']),
-    sb.from('course_purchases')
-      .select('amount_paid')
+    fetchAll<{ plan_type: PlanType }>('las suscripciones', (from, to) => sb.from('subscriptions')
+      .select('plan_type', { count: 'exact' })
+      .in('status', ['active', 'trialing'])
+      .order('id').range(from, to)),
+    fetchAll<{ amount_paid: number | null }>('las compras', (from, to) => sb.from('course_purchases')
+      .select('amount_paid', { count: 'exact' })
       .is('refunded_at', null).eq('is_demo', false)
-      .gte('created_at', monthStart),
-    sb.from('course_purchases')
-      .select('amount_paid')
+      .gte('created_at', monthStart)
+      .order('id').range(from, to)),
+    fetchAll<{ amount_paid: number | null }>('las compras', (from, to) => sb.from('course_purchases')
+      .select('amount_paid', { count: 'exact' })
       .is('refunded_at', null).eq('is_demo', false)
       .gte('created_at', prevMonthStart)
-      .lt('created_at', monthStart),
+      .lt('created_at', monthStart)
+      .order('id').range(from, to)),
     sb.from('courses').select('id', { count: 'exact', head: true }).eq('is_published', true),
     sb.from('lessons').select('id', { count: 'exact', head: true }),
     sb.from('submissions').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
@@ -84,10 +90,12 @@ export async function getOverviewKpis(): Promise<OverviewKpis> {
 
   const { computeMRR, centsToEur } = await import('@/utils/admin/metrics')
 
-  const monthRev = (monthPurchases.data ?? [])
-    .reduce((s: number, r: { amount_paid: number | null }) => s + centsToEur(r.amount_paid), 0)
-  const prevMonthRev = (prevMonthPurchases.data ?? [])
-    .reduce((s: number, r: { amount_paid: number | null }) => s + centsToEur(r.amount_paid), 0)
+  for (const res of [studentsCount, newWeekCount, newTodayCount, coursesCount, lessonsCount, pendingSubs, oldestPending]) {
+    orThrow(res, 'el resumen')
+  }
+
+  const monthRev = monthPurchases.reduce((s, r) => s + centsToEur(r.amount_paid), 0)
+  const prevMonthRev = prevMonthPurchases.reduce((s, r) => s + centsToEur(r.amount_paid), 0)
 
   const oldestDays = oldestPending.data?.created_at
     ? Math.floor((Date.now() - new Date(oldestPending.data.created_at).valueOf()) / DAY_MS)
@@ -97,8 +105,8 @@ export async function getOverviewKpis(): Promise<OverviewKpis> {
     totalStudents: studentsCount.count ?? 0,
     newThisWeek: newWeekCount.count ?? 0,
     newToday: newTodayCount.count ?? 0,
-    activeSubs: (activeSubsRows.data ?? []).length,
-    mrrEur: computeMRR((activeSubsRows.data ?? []) as { plan_type: '1month' | '6months' | '1year' | null }[]),
+    activeSubs: activeSubsRows.length,
+    mrrEur: computeMRR(activeSubsRows),
     monthRevenueEur: monthRev,
     prevMonthRevenueEur: prevMonthRev,
     publishedCourses: coursesCount.count ?? 0,
@@ -130,11 +138,11 @@ export type ActiveCourse = {
 export async function getLatestStudents(limit = 5): Promise<LatestStudent[]> {
   await requireAdmin()
   const sb = createSupabaseAdmin()
-  const { data } = await sb
+  const { data } = orThrow(await sb
     .from('profiles')
     .select('id, full_name, email, avatar_url, created_at')
     .order('created_at', { ascending: false })
-    .limit(limit)
+    .limit(limit), 'los últimos alumnos')
   return (data ?? []).map((r) => ({
     id: r.id as string,
     full_name: r.full_name as string | null,
@@ -151,25 +159,29 @@ export async function getRecentPayments(limit = 5): Promise<RecentPayment[]> {
 
   const [purchases, subs] = await Promise.all([
     sb.from('course_purchases')
-      .select('user_id, amount_paid, created_at, courses(title), profiles!inner(full_name)')
+      .select('user_id, amount_paid, created_at, courses(title)')
       .is('refunded_at', null).eq('is_demo', false)
       .order('created_at', { ascending: false })
       .limit(limit),
     sb.from('subscriptions')
-      .select('user_id, plan_type, created_at, profiles!inner(full_name)')
+      .select('user_id, plan_type, created_at')
       .order('created_at', { ascending: false })
       .limit(limit),
   ])
 
+  orThrow(purchases, 'las últimas compras')
+  orThrow(subs, 'las últimas suscripciones')
+
   type PurchaseRow = {
     user_id: string; amount_paid: number | null; created_at: string;
     courses: { title: string } | { title: string }[] | null;
-    profiles: { full_name: string | null } | { full_name: string | null }[] | null;
   }
-  type SubRow = {
-    user_id: string; plan_type: string | null; created_at: string;
-    profiles: { full_name: string | null } | { full_name: string | null }[] | null;
-  }
+  type SubRow = { user_id: string; plan_type: string | null; created_at: string }
+
+  const people = await peopleById(sb, [
+    ...(purchases.data ?? []).map((r: PurchaseRow) => r.user_id),
+    ...(subs.data ?? []).map((r: SubRow) => r.user_id),
+  ])
 
   const pickFirst = <T,>(v: T | T[] | null): T | null =>
     Array.isArray(v) ? (v[0] ?? null) : v
@@ -178,7 +190,7 @@ export async function getRecentPayments(limit = 5): Promise<RecentPayment[]> {
     ...(purchases.data ?? []).map((r: PurchaseRow): RecentPayment => ({
       kind: 'purchase',
       userId: r.user_id,
-      userName: pickFirst(r.profiles)?.full_name ?? null,
+      userName: displayName(people.get(r.user_id)),
       courseTitle: pickFirst(r.courses)?.title ?? '—',
       amountEur: centsToEur(r.amount_paid),
       date: r.created_at,
@@ -186,7 +198,7 @@ export async function getRecentPayments(limit = 5): Promise<RecentPayment[]> {
     ...(subs.data ?? []).map((r: SubRow): RecentPayment => ({
       kind: 'subscription',
       userId: r.user_id,
-      userName: pickFirst(r.profiles)?.full_name ?? null,
+      userName: displayName(people.get(r.user_id)),
       planType: r.plan_type,
       date: r.created_at,
     })),
@@ -204,15 +216,16 @@ export async function getActiveCourses(limit = 5): Promise<ActiveCourse[]> {
   const sinceIso = new Date(Date.now() - 30 * 86_400_000).toISOString()
 
   // 1. recent completed lesson_progress with course_id via lessons join
-  const { data: progress } = await sb
+  type Row = { lessons: { course_id: string } | { course_id: string }[] | null }
+  const progress = await fetchAll<Row>('el progreso', (from, to) => sb
     .from('lesson_progress')
-    .select('lessons!inner(course_id)')
+    .select('lessons!inner(course_id)', { count: 'exact' })
     .eq('is_completed', true)
     .gte('updated_at', sinceIso)
+    .order('user_id').order('lesson_id').range(from, to))
 
-  type Row = { lessons: { course_id: string } | { course_id: string }[] | null }
   const counts = new Map<string, number>()
-  for (const r of (progress ?? []) as Row[]) {
+  for (const r of progress) {
     const lessons = Array.isArray(r.lessons) ? r.lessons[0] : r.lessons
     const cid = lessons?.course_id
     if (!cid) continue
@@ -256,8 +269,14 @@ export async function getRevenueTimeseries(rangeDays: 30 | 90): Promise<RevenueD
   const sinceIso = since.toISOString()
 
   const [purchases, subs] = await Promise.all([
-    sb.from('course_purchases').select('amount_paid, created_at').is('refunded_at', null).eq('is_demo', false).gte('created_at', sinceIso),
-    sb.from('subscriptions').select('plan_type, created_at').gte('created_at', sinceIso),
+    fetchAll<{ amount_paid: number | null; created_at: string }>('las compras', (from, to) => sb
+      .from('course_purchases').select('amount_paid, created_at', { count: 'exact' })
+      .is('refunded_at', null).eq('is_demo', false).gte('created_at', sinceIso)
+      .order('id').range(from, to)),
+    fetchAll<{ plan_type: PlanType; created_at: string }>('las suscripciones', (from, to) => sb
+      .from('subscriptions').select('plan_type, created_at', { count: 'exact' })
+      .gte('created_at', sinceIso)
+      .order('id').range(from, to)),
   ])
 
   const buckets = new Map<string, RevenueDay>()
@@ -268,16 +287,16 @@ export async function getRevenueTimeseries(rangeDays: 30 | 90): Promise<RevenueD
     buckets.set(key, { date: key, purchases: 0, subscriptions: 0 })
   }
 
-  for (const r of purchases.data ?? []) {
-    const key = (r.created_at as string).slice(0, 10)
+  for (const r of purchases) {
+    const key = r.created_at.slice(0, 10)
     const b = buckets.get(key); if (!b) continue
-    b.purchases += centsToEur(r.amount_paid as number | null)
+    b.purchases += centsToEur(r.amount_paid)
   }
 
-  for (const r of subs.data ?? []) {
-    const pt = r.plan_type as keyof typeof PLAN_PRICES_EUR | null
+  for (const r of subs) {
+    const pt = r.plan_type
     if (!pt) continue
-    const key = (r.created_at as string).slice(0, 10)
+    const key = r.created_at.slice(0, 10)
     const b = buckets.get(key); if (!b) continue
     b.subscriptions += PLAN_PRICES_EUR[pt] ?? 0
   }
@@ -601,18 +620,25 @@ export async function getStatsIncomeByMonth(range: Range): Promise<IncomeMonthRo
   const { PLAN_PRICES_EUR } = await import('@/utils/admin/plan-prices')
   const since = rangeStartIso(range)
 
-  let pq = sb.from('course_purchases').select('amount_paid, created_at').is('refunded_at', null).eq('is_demo', false)
-  let sq = sb.from('subscriptions').select('plan_type, created_at')
-  if (since) { pq = pq.gte('created_at', since); sq = sq.gte('created_at', since) }
-  const [purchases, subs] = await Promise.all([pq, sq])
+  const [purchases, subs] = await Promise.all([
+    fetchAll<{ amount_paid: number | null; created_at: string }>('las compras', (from, to) => {
+      const q = sb.from('course_purchases').select('amount_paid, created_at', { count: 'exact' })
+        .is('refunded_at', null).eq('is_demo', false)
+      return (since ? q.gte('created_at', since) : q).order('id').range(from, to)
+    }),
+    fetchAll<{ plan_type: PlanType; created_at: string }>('las suscripciones', (from, to) => {
+      const q = sb.from('subscriptions').select('plan_type, created_at', { count: 'exact' })
+      return (since ? q.gte('created_at', since) : q).order('id').range(from, to)
+    }),
+  ])
 
   const purchaseMonths = groupByMonth(
-    (purchases.data ?? []) as { amount_paid: number | null; created_at: string }[],
+    purchases,
     r => r.created_at,
     r => centsToEur(r.amount_paid),
   )
   const subMonths = groupByMonth(
-    (subs.data ?? []) as { plan_type: keyof typeof PLAN_PRICES_EUR | null; created_at: string }[],
+    subs,
     r => r.created_at,
     r => (r.plan_type ? PLAN_PRICES_EUR[r.plan_type] ?? 0 : 0),
   )
@@ -632,12 +658,13 @@ export async function getStatsSignupsByMonth(range: Range): Promise<CountMonthRo
   const { groupByMonth } = await import('@/utils/admin/metrics')
   const since = rangeStartIso(range)
 
-  let q = sb.from('profiles').select('created_at')
-  if (since) q = q.gte('created_at', since)
-  const { data } = await q
+  const signups = await fetchAll<{ created_at: string }>('las altas', (from, to) => {
+    const q = sb.from('profiles').select('created_at', { count: 'exact' })
+    return (since ? q.gte('created_at', since) : q).order('id').range(from, to)
+  })
 
   return groupByMonth(
-    (data ?? []) as { created_at: string }[],
+    signups,
     r => r.created_at,
     () => 1,
   )
@@ -647,11 +674,12 @@ export async function getStatsActiveSubsTimeseries(range: Range): Promise<Active
   await requireAdmin()
   const sb = createSupabaseAdmin()
 
-  const { data } = await sb
-    .from('subscriptions')
-    .select('current_period_start, current_period_end')
-
-  const subs = (data ?? []) as { current_period_start: string | null; current_period_end: string | null }[]
+  const subs = await fetchAll<{ current_period_start: string | null; current_period_end: string | null }>(
+    'las suscripciones',
+    (from, to) => sb.from('subscriptions')
+      .select('current_period_start, current_period_end', { count: 'exact' })
+      .order('id').range(from, to),
+  )
 
   const days = range === 'all' ? 365 : range
   const out: ActiveSubsDay[] = []
@@ -674,19 +702,26 @@ export async function getStatsTopCourses(): Promise<TopCourseRow[]> {
   await requireAdmin()
   const sb = createSupabaseAdmin()
 
+  type LP = { user_id: string; lessons: { course_id: string } | { course_id: string }[] | null }
   const [purchases, progress, courses] = await Promise.all([
-    sb.from('course_purchases').select('course_id').is('refunded_at', null).eq('is_demo', false),
-    sb.from('lesson_progress').select('user_id, lessons!inner(course_id)').eq('is_completed', true),
+    fetchAll<{ course_id: string }>('las compras', (from, to) => sb
+      .from('course_purchases').select('course_id', { count: 'exact' })
+      .is('refunded_at', null).eq('is_demo', false)
+      .order('id').range(from, to)),
+    fetchAll<LP>('el progreso', (from, to) => sb
+      .from('lesson_progress').select('user_id, lessons!inner(course_id)', { count: 'exact' })
+      .eq('is_completed', true)
+      .order('user_id').order('lesson_id').range(from, to)),
     sb.from('courses').select('id, title'),
   ])
+  orThrow(courses, 'los cursos')
 
-  type LP = { user_id: string; lessons: { course_id: string } | { course_id: string }[] | null }
   const purchaseCount = new Map<string, number>()
-  for (const p of (purchases.data ?? []) as { course_id: string }[]) {
+  for (const p of purchases) {
     purchaseCount.set(p.course_id, (purchaseCount.get(p.course_id) ?? 0) + 1)
   }
   const learners = new Map<string, Set<string>>()
-  for (const r of (progress.data ?? []) as LP[]) {
+  for (const r of progress) {
     const lesson = Array.isArray(r.lessons) ? r.lessons[0] : r.lessons
     const cid = lesson?.course_id; if (!cid) continue
     if (!learners.has(cid)) learners.set(cid, new Set())
@@ -708,13 +743,14 @@ export async function getStatsTopCourses(): Promise<TopCourseRow[]> {
 export async function getStatsPlanDistribution(): Promise<PlanSlice[]> {
   await requireAdmin()
   const sb = createSupabaseAdmin()
-  const { data } = await sb
+  const data = await fetchAll<{ plan_type: string | null }>('las suscripciones', (from, to) => sb
     .from('subscriptions')
-    .select('plan_type')
+    .select('plan_type', { count: 'exact' })
     .in('status', ['active', 'trialing'])
+    .order('id').range(from, to))
 
   const counts = new Map<string, number>()
-  for (const r of (data ?? []) as { plan_type: string | null }[]) {
+  for (const r of data) {
     const p = r.plan_type ?? 'desconocido'
     counts.set(p, (counts.get(p) ?? 0) + 1)
   }
@@ -725,12 +761,13 @@ export async function getStatsEngagement(range: Range): Promise<EngagementWeek[]
   await requireAdmin()
   const sb = createSupabaseAdmin()
   const since = rangeStartIso(range)
-  let q = sb.from('lesson_progress').select('updated_at').eq('is_completed', true)
-  if (since) q = q.gte('updated_at', since)
-  const { data } = await q
+  const data = await fetchAll<{ updated_at: string }>('el progreso', (from, to) => {
+    const q = sb.from('lesson_progress').select('updated_at', { count: 'exact' }).eq('is_completed', true)
+    return (since ? q.gte('updated_at', since) : q).order('user_id').order('lesson_id').range(from, to)
+  })
 
   const buckets = new Map<string, number>()
-  for (const r of (data ?? []) as { updated_at: string }[]) {
+  for (const r of data) {
     const d = new Date(r.updated_at)
     if (Number.isNaN(d.valueOf())) continue
     const day = d.getUTCDay() // 0..6
@@ -762,11 +799,10 @@ export async function listSubmissions(status: 'pending' | 'reviewed'): Promise<S
   await requireAdmin()
   const sb = createSupabaseAdmin()
 
-  const { data } = await sb
+  const { data } = orThrow(await sb
     .from('submissions')
     .select(`
       id, user_id, status, created_at,
-      profiles!inner(full_name),
       assignments!inner(
         title, lesson_id, course_id,
         lessons(id, title),
@@ -775,7 +811,7 @@ export async function listSubmissions(status: 'pending' | 'reviewed'): Promise<S
     `)
     .eq('status', status)
     .order('created_at', { ascending: false })
-    .limit(100)
+    .limit(100), 'las entregas')
 
   type AssignmentRel = {
     title: string; lesson_id: string; course_id: string
@@ -784,21 +820,22 @@ export async function listSubmissions(status: 'pending' | 'reviewed'): Promise<S
   }
   type Row = {
     id: string; user_id: string; status: string; created_at: string
-    profiles: { full_name: string | null } | { full_name: string | null }[] | null
     assignments: AssignmentRel | AssignmentRel[] | null
   }
   const pickFirst = <T,>(v: T | T[] | null | undefined): T | null =>
     Array.isArray(v) ? (v[0] ?? null) : (v ?? null)
 
-  return ((data ?? []) as unknown as Row[]).map(r => {
-    const profile = pickFirst(r.profiles)
+  const rows = (data ?? []) as unknown as Row[]
+  const people = await peopleById(sb, rows.map(r => r.user_id))
+
+  return rows.map(r => {
     const a = pickFirst(r.assignments)
     const lesson = pickFirst(a?.lessons)
     const course = pickFirst(a?.courses)
     return {
       id: r.id,
       user_id: r.user_id,
-      user_name: profile?.full_name ?? null,
+      user_name: displayName(people.get(r.user_id)),
       course_id: course?.id ?? a?.course_id ?? '',
       course_title: course?.title ?? '—',
       lesson_id: lesson?.id ?? a?.lesson_id ?? '',
@@ -827,13 +864,6 @@ export async function listCoursesWithStats(): Promise<CourseStatsRow[]> {
   const sb = createSupabaseAdmin()
   const { centsToEur } = await import('@/utils/admin/metrics')
 
-  const [coursesRes, lessonsRes, purchasesRes, progressRes] = await Promise.all([
-    sb.from('courses').select('id, title, image_url, course_type, is_published'),
-    sb.from('lessons').select('id, course_id'),
-    sb.from('course_purchases').select('course_id, user_id, amount_paid').is('refunded_at', null).eq('is_demo', false),
-    sb.from('lesson_progress').select('lesson_id, user_id, is_completed, lessons!inner(course_id)'),
-  ])
-
   type Lesson = { id: string; course_id: string }
   type Purchase = { course_id: string; user_id: string; amount_paid: number | null }
   type Progress = {
@@ -841,21 +871,36 @@ export async function listCoursesWithStats(): Promise<CourseStatsRow[]> {
     lessons: { course_id: string } | { course_id: string }[] | null
   }
 
+  const [coursesRes, lessons, purchases, progress] = await Promise.all([
+    sb.from('courses').select('id, title, image_url, course_type, is_published'),
+    fetchAll<Lesson>('las lecciones', (from, to) => sb
+      .from('lessons').select('id, course_id', { count: 'exact' })
+      .order('id').range(from, to)),
+    fetchAll<Purchase>('las compras', (from, to) => sb
+      .from('course_purchases').select('course_id, user_id, amount_paid', { count: 'exact' })
+      .is('refunded_at', null).eq('is_demo', false)
+      .order('id').range(from, to)),
+    fetchAll<Progress>('el progreso', (from, to) => sb
+      .from('lesson_progress').select('lesson_id, user_id, is_completed, lessons!inner(course_id)', { count: 'exact' })
+      .order('user_id').order('lesson_id').range(from, to)),
+  ])
+  orThrow(coursesRes, 'los cursos')
+
   const lessonsByCourse = new Map<string, number>()
-  for (const l of (lessonsRes.data ?? []) as Lesson[]) {
+  for (const l of lessons) {
     lessonsByCourse.set(l.course_id, (lessonsByCourse.get(l.course_id) ?? 0) + 1)
   }
 
   const accessByCourse = new Map<string, Set<string>>()
   const revenueByCourse = new Map<string, number>()
-  for (const p of (purchasesRes.data ?? []) as Purchase[]) {
+  for (const p of purchases) {
     if (!accessByCourse.has(p.course_id)) accessByCourse.set(p.course_id, new Set())
     accessByCourse.get(p.course_id)!.add(p.user_id)
     revenueByCourse.set(p.course_id, (revenueByCourse.get(p.course_id) ?? 0) + centsToEur(p.amount_paid))
   }
 
   const completionsByCourse = new Map<string, { total: number; completed: number }>()
-  for (const r of (progressRes.data ?? []) as Progress[]) {
+  for (const r of progress) {
     const lesson = Array.isArray(r.lessons) ? r.lessons[0] : r.lessons
     const cid = lesson?.course_id; if (!cid) continue
     const bucket = completionsByCourse.get(cid) ?? { total: 0, completed: 0 }
@@ -896,11 +941,11 @@ export type ModCommentRow = {
 export async function listRecentPosts(limit = 50): Promise<ModPostRow[]> {
   await requireAdmin()
   const sb = createSupabaseAdmin()
-  const { data } = await sb
+  const { data } = orThrow(await sb
     .from('posts')
     .select('id, user_id, content, created_at, profiles!inner(full_name), post_likes(count), comments(count)')
     .order('created_at', { ascending: false })
-    .limit(limit)
+    .limit(limit), 'las publicaciones')
 
   type Row = {
     id: string; user_id: string; content: string; created_at: string
@@ -923,11 +968,11 @@ export async function listRecentPosts(limit = 50): Promise<ModPostRow[]> {
 export async function listRecentComments(limit = 50): Promise<ModCommentRow[]> {
   await requireAdmin()
   const sb = createSupabaseAdmin()
-  const { data } = await sb
+  const { data } = orThrow(await sb
     .from('comments')
     .select('id, user_id, post_id, content, created_at, profiles!inner(full_name)')
     .order('created_at', { ascending: false })
-    .limit(limit)
+    .limit(limit), 'los comentarios')
 
   type Row = {
     id: string; user_id: string; post_id: string; content: string; created_at: string
@@ -941,4 +986,31 @@ export async function listRecentComments(limit = 50): Promise<ModCommentRow[]> {
     user_name: pickFirst(r.profiles)?.full_name ?? null,
     created_at: r.created_at,
   }))
+}
+
+export type ContactMessage = {
+  id: string; name: string; email: string; message: string
+  inquiry_type: string | null; created_at: string
+}
+
+const MENSAJES_POR_PAGINA = 25
+
+/** Mensajes del formulario de contacto, del más reciente al más antiguo. */
+export async function listContactMessages(
+  page = 1,
+): Promise<{ rows: ContactMessage[]; total: number; pageSize: number }> {
+  await requireAdmin()
+  const sb = createSupabaseAdmin()
+  const from = (page - 1) * MENSAJES_POR_PAGINA
+  const res = await sb
+    .from('contact_submissions')
+    .select('id, name, email, message, inquiry_type, created_at', { count: 'exact' })
+    .order('created_at', { ascending: false })
+    .order('id')
+    .range(from, from + MENSAJES_POR_PAGINA - 1)
+
+  // Página más allá del final (alguien editó la URL): vacía, no un error.
+  if (res.error?.code === 'PGRST103') return { rows: [], total: 0, pageSize: MENSAJES_POR_PAGINA }
+  const { data, count } = orThrow(res, 'los mensajes')
+  return { rows: (data ?? []) as ContactMessage[], total: count ?? 0, pageSize: MENSAJES_POR_PAGINA }
 }

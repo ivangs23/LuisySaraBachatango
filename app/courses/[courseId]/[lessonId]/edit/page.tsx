@@ -4,6 +4,8 @@ import LessonForm from '@/components/LessonForm'
 import VideoUploadWidget from '@/components/VideoUploadWidget'
 import MuxTracksManager from '@/components/MuxTracksManager'
 import AssignmentManager from '@/components/AssignmentManager'
+import DeleteLessonButton from '@/components/DeleteLessonButton'
+import { createSupabaseAdmin } from '@/utils/supabase/admin'
 import { listMuxTracks } from '@/utils/mux/tracks'
 import { updateLesson } from '@/app/courses/actions'
 import AdminShell, { AdminPanel } from '../../../_components/AdminShell'
@@ -22,7 +24,7 @@ export default async function EditLessonPage(props: {
   const [{ data: lesson }, { data: topLevelLessons }, { data: assignment }] = await Promise.all([
     supabase
       .from('lessons')
-      .select('id, title, description, "order", thumbnail_url, duration, is_free, mux_asset_id, mux_playback_id, mux_status, parent_lesson_id, updated_at')
+      .select('id, title, description, "order", thumbnail_url, duration, is_free, mux_asset_id, mux_playback_id, mux_status, mux_upload_id, parent_lesson_id, updated_at')
       .eq('id', params.lessonId)
       .eq('course_id', params.courseId)
       .single(),
@@ -41,6 +43,19 @@ export default async function EditLessonPage(props: {
   ])
 
   if (!lesson) notFound()
+
+  // Lo que se perdería al borrar la lección, para decirlo antes. Con el service
+  // role (la página ya exige admin): el progreso ajeno no se ve con la sesión.
+  const admin = createSupabaseAdmin()
+  const [progress, comments, submissions, children] = await Promise.all([
+    admin.from('lesson_progress').select('user_id', { count: 'exact', head: true })
+      .eq('lesson_id', lesson.id).eq('is_completed', true),
+    admin.from('comments').select('id', { count: 'exact', head: true }).eq('lesson_id', lesson.id),
+    admin.from('submissions').select('id, assignments!inner(lesson_id)', { count: 'exact', head: true })
+      .eq('assignments.lesson_id', lesson.id),
+    admin.from('lessons').select('id', { count: 'exact', head: true }).eq('parent_lesson_id', lesson.id),
+  ])
+  const hasTracks = lesson.mux_status === 'ready' && !!lesson.mux_asset_id
 
   const tracks = lesson.mux_asset_id ? await listMuxTracks(lesson.mux_asset_id) : []
   const muxStatus = (lesson.mux_status ?? 'pending_upload') as
@@ -90,10 +105,11 @@ export default async function EditLessonPage(props: {
           lessonId={lesson.id}
           currentStatus={muxStatus}
           currentPlaybackId={lesson.mux_playback_id}
+          hasPendingUpload={!!lesson.mux_upload_id}
         />
       </AdminPanel>
 
-      {lesson.mux_status === 'ready' && lesson.mux_asset_id && (
+      {hasTracks && (
         <AdminPanel
           number="03"
           title="Subtítulos y pistas"
@@ -104,7 +120,7 @@ export default async function EditLessonPage(props: {
       )}
 
       <AdminPanel
-        number={lesson.mux_status === 'ready' && lesson.mux_asset_id ? '04' : '03'}
+        number={hasTracks ? '04' : '03'}
         title="Tarea asociada"
         subtitle="Crea una tarea opcional para que los alumnos entreguen práctica al terminar esta lección."
       >
@@ -112,6 +128,25 @@ export default async function EditLessonPage(props: {
           lessonId={params.lessonId}
           courseId={params.courseId}
           assignment={assignment ?? null}
+        />
+      </AdminPanel>
+
+      <AdminPanel
+        number={hasTracks ? '05' : '04'}
+        title="Borrar la lección"
+        subtitle="Se borra para siempre, con su vídeo. No se puede deshacer."
+      >
+        <DeleteLessonButton
+          lessonId={lesson.id}
+          courseId={params.courseId}
+          title={lesson.title}
+          isFree={!!lesson.is_free}
+          counts={{
+            completed: progress.count ?? null,
+            comments: comments.count ?? null,
+            submissions: submissions.count ?? null,
+            children: children.count ?? null,
+          }}
         />
       </AdminPanel>
     </AdminShell>

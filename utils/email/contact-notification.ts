@@ -3,7 +3,7 @@ import { renderEmail, renderTexto, enviar, esc } from './layout'
 import { ENTITY } from '@/utils/legal/entity'
 
 /** Etiquetas de los tipos del desplegable de `/contact`. */
-const TIPOS: Record<string, string> = {
+export const CONTACT_TYPE_LABELS: Record<string, string> = {
   festival: 'Festival',
   workshop: 'Taller',
   show: 'Show',
@@ -18,9 +18,8 @@ const TIPOS: Record<string, string> = {
 const RESPONDIBLE = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/
 
 /**
- * Avisa a Luis y Sara de un mensaje del formulario de contacto. Antes solo se
- * guardaba en `contact_submissions`, una tabla sin pantalla en el panel: nadie
- * se enteraba de una petición de contratación.
+ * Avisa a Luis y Sara de un mensaje del formulario de contacto. El mensaje
+ * queda también en `contact_submissions` y se lee en `/admin/mensajes`.
  *
  * Responder al correo escribe directamente a quien mandó el mensaje. Nunca
  * lanza: el mensaje ya está guardado cuando se llama.
@@ -32,7 +31,7 @@ export async function sendContactNotification(opts: {
   inquiryType: string
 }): Promise<boolean> {
   const nombre = opts.name.replace(/\s+/g, ' ').trim()
-  const tipo = TIPOS[opts.inquiryType] ?? opts.inquiryType
+  const tipo = CONTACT_TYPE_LABELS[opts.inquiryType] ?? opts.inquiryType
 
   const titulo = 'Nuevo mensaje de contacto'
   const parrafos = [

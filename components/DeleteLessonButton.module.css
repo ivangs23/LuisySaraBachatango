@@ -1,0 +1,12 @@
+.confirm { padding: 1rem; border: 1px solid rgba(230, 80, 80, 0.45); border-radius: 8px; background: rgba(230, 80, 80, 0.08); }
+.confirm p { margin: 0 0 0.6rem; }
+.confirm ul { margin: 0 0 0.75rem; padding-left: 1.2rem; }
+.question { font-weight: 600; overflow-wrap: anywhere; }
+.error { color: #ffb0b0; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.actions button, .danger {
+  padding: 0.6rem 1rem; border-radius: 6px; font: inherit; font-size: 0.9rem; cursor: pointer;
+  background: transparent; color: var(--text-main); border: 1px solid var(--border);
+}
+.actions .danger, .danger { border-color: rgba(230, 80, 80, 0.7); color: #ff9c9c; }
+.actions button:disabled { opacity: 0.6; cursor: default; }

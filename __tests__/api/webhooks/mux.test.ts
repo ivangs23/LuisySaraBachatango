@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import crypto from 'node:crypto'
 
+vi.mock('server-only', () => ({}))
+vi.mock('@/utils/mux/server', () => ({ mux: {} }))
+
 const updateMock = vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) })
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({ from: () => ({ update: updateMock }) }),

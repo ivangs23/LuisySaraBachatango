@@ -6,6 +6,7 @@ import GradeSubmissionForm from '@/components/GradeSubmissionForm'
 import AdminShell, { AdminPanel } from '../../../_components/AdminShell'
 import styles from './page.module.css'
 import { sanitizeUrl } from '@/utils/sanitize'
+import { displayName, peopleById } from '@/utils/admin/fetch-all'
 
 export default async function SubmissionsPage(props: {
   params: Promise<{ courseId: string; lessonId: string }>
@@ -51,7 +52,7 @@ export default async function SubmissionsPage(props: {
   const { data: submissions, error: submissionsError } = await admin
     .from('submissions')
     .select(
-      'id, text_content, file_url, status, grade, feedback, created_at, updated_at, user_id, profiles(full_name, email, avatar_url)'
+      'id, text_content, file_url, status, grade, feedback, created_at, updated_at, user_id'
     )
     .eq('assignment_id', assignment.id)
     .order('created_at', { ascending: false })
@@ -59,6 +60,8 @@ export default async function SubmissionsPage(props: {
   if (submissionsError) {
     throw new Error(`No se pudieron cargar las entregas: ${submissionsError.message}`)
   }
+
+  const people = await peopleById(admin, (submissions ?? []).map((s) => s.user_id as string))
 
   const total = submissions?.length ?? 0
   const reviewed = submissions?.filter((s) => s.status === 'reviewed').length ?? 0
@@ -99,11 +102,6 @@ export default async function SubmissionsPage(props: {
         ) : (
           <ul className={styles.list}>
             {submissions.map((sub) => {
-              const studentProfile = (sub.profiles as unknown) as {
-                full_name: string | null
-                email: string | null
-                avatar_url: string | null
-              } | null
               const isReviewed = sub.status === 'reviewed'
               const fileName = sub.file_url ? sub.file_url.split('/').pop() : null
               return (
@@ -116,9 +114,7 @@ export default async function SubmissionsPage(props: {
                   <header className={styles.header}>
                     <div className={styles.student}>
                       <h3 className={styles.studentName}>
-                        {studentProfile?.full_name ??
-                          studentProfile?.email ??
-                          'Alumno'}
+                        {displayName(people.get(sub.user_id)) ?? 'Alumno'}
                       </h3>
                       <span className={styles.studentMeta}>
                         <CalendarDays

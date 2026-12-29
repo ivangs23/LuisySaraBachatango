@@ -5,17 +5,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 
+// Subida, cambio y borrado del vídeo: lesson-video.test.ts
 // Mux API mocks
 const {
-  muxUploadsCreate,
-  muxUploadsCancel,
-  muxAssetsDelete,
   muxAssetsCreateTrack,
   muxAssetsDeleteTrack,
 } = vi.hoisted(() => ({
-  muxUploadsCreate: vi.fn(),
-  muxUploadsCancel: vi.fn(),
-  muxAssetsDelete: vi.fn(),
   muxAssetsCreateTrack: vi.fn(),
   muxAssetsDeleteTrack: vi.fn(),
 }))
@@ -24,13 +19,8 @@ vi.mock('@/utils/mux/server', () => ({
   mux: {
     video: {
       assets: {
-        delete: muxAssetsDelete,
         createTrack: muxAssetsCreateTrack,
         deleteTrack: muxAssetsDeleteTrack,
-      },
-      uploads: {
-        create: muxUploadsCreate,
-        cancel: muxUploadsCancel,
       },
     },
   },
@@ -67,12 +57,10 @@ vi.mock('@/utils/auth/require-admin', () => ({
 // once past the (separately mocked) admin check.
 const {
   mockLessonSelect,
-  mockLessonUpdate,
   mockStorageUpload,
   mockStorageGetPublicUrl,
 } = vi.hoisted(() => ({
   mockLessonSelect: vi.fn(),
-  mockLessonUpdate: vi.fn(),
   mockStorageUpload: vi.fn(),
   mockStorageGetPublicUrl: vi.fn(),
 }))
@@ -89,9 +77,6 @@ vi.mock('@/utils/supabase/server', () => ({
             eq: () => ({
               single: mockLessonSelect,
             }),
-          }),
-          update: () => ({
-            eq: mockLessonUpdate,
           }),
         }
       }
@@ -122,215 +107,6 @@ function setupUnauthorized() {
 function setupForbidden() {
   mockRequireAdmin.mockRejectedValue(new AdminGuardError('forbidden'))
 }
-
-// ─── createMuxUpload ──────────────────────────────────────────────────────────
-
-describe('createMuxUpload', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-  })
-
-  it('returns { error: "Unauthorized" } when not logged in', async () => {
-    setupUnauthorized()
-    const { createMuxUpload } = await import('@/app/courses/mux-actions')
-    const result = await createMuxUpload('lesson-1', 'https://localhost:3000')
-    expect(result).toEqual({ error: 'Unauthorized' })
-    expect(muxUploadsCreate).not.toHaveBeenCalled()
-  })
-
-  it('returns { error: "Forbidden" } for non-admin user', async () => {
-    setupForbidden()
-    const { createMuxUpload } = await import('@/app/courses/mux-actions')
-    const result = await createMuxUpload('lesson-1', 'https://localhost:3000')
-    expect(result).toEqual({ error: 'Forbidden' })
-    expect(muxUploadsCreate).not.toHaveBeenCalled()
-  })
-
-  it('returns error when lesson is not found', async () => {
-    setupAdmin()
-    mockLessonSelect.mockResolvedValue({ data: null, error: null })
-    const { createMuxUpload } = await import('@/app/courses/mux-actions')
-    const result = await createMuxUpload('lesson-1', 'https://localhost:3000')
-    expect(result).toEqual({ error: 'Lección no encontrada' })
-    expect(muxUploadsCreate).not.toHaveBeenCalled()
-  })
-
-  it('creates an upload and returns uploadUrl + uploadId', async () => {
-    setupAdmin()
-    mockLessonSelect.mockResolvedValue({
-      data: { id: 'lesson-1', mux_asset_id: null, course_id: 'course-1' },
-      error: null,
-    })
-    mockLessonUpdate.mockResolvedValue({ error: null })
-    muxUploadsCreate.mockResolvedValue({ id: 'up_1', url: 'https://mux.com/up_1' })
-
-    const { createMuxUpload } = await import('@/app/courses/mux-actions')
-    const result = await createMuxUpload('lesson-1', 'https://localhost:3000')
-
-    expect(muxUploadsCreate).toHaveBeenCalledOnce()
-    expect(result).toEqual({ uploadUrl: 'https://mux.com/up_1', uploadId: 'up_1' })
-  })
-
-  it('deletes existing asset before creating new upload', async () => {
-    setupAdmin()
-    mockLessonSelect.mockResolvedValue({
-      data: { id: 'lesson-1', mux_asset_id: 'old_asset', course_id: 'course-1' },
-      error: null,
-    })
-    mockLessonUpdate.mockResolvedValue({ error: null })
-    muxAssetsDelete.mockResolvedValue({})
-    muxUploadsCreate.mockResolvedValue({ id: 'up_2', url: 'https://mux.com/up_2' })
-
-    const { createMuxUpload } = await import('@/app/courses/mux-actions')
-    const result = await createMuxUpload('lesson-1', 'https://localhost:3000')
-
-    expect(muxAssetsDelete).toHaveBeenCalledWith('old_asset')
-    expect(muxUploadsCreate).toHaveBeenCalledOnce()
-    expect(result).toEqual({ uploadUrl: 'https://mux.com/up_2', uploadId: 'up_2' })
-  })
-
-  it('returns db error if lesson update fails', async () => {
-    setupAdmin()
-    mockLessonSelect.mockResolvedValue({
-      data: { id: 'lesson-1', mux_asset_id: null, course_id: 'course-1' },
-      error: null,
-    })
-    mockLessonUpdate.mockResolvedValue({ error: { message: 'db write failed' } })
-    muxUploadsCreate.mockResolvedValue({ id: 'up_3', url: 'https://mux.com/up_3' })
-
-    const { createMuxUpload } = await import('@/app/courses/mux-actions')
-    const result = await createMuxUpload('lesson-1', 'https://localhost:3000')
-
-    expect(result).toEqual({ error: 'db write failed' })
-  })
-})
-
-// ─── cancelMuxUpload ──────────────────────────────────────────────────────────
-
-describe('cancelMuxUpload', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-  })
-
-  it('returns { error: "Unauthorized" } when not logged in', async () => {
-    setupUnauthorized()
-    const { cancelMuxUpload } = await import('@/app/courses/mux-actions')
-    const result = await cancelMuxUpload('lesson-1')
-    expect(result).toEqual({ error: 'Unauthorized' })
-    expect(muxUploadsCancel).not.toHaveBeenCalled()
-    expect(muxAssetsDelete).not.toHaveBeenCalled()
-  })
-
-  it('returns { error: "Forbidden" } for non-admin user', async () => {
-    setupForbidden()
-    const { cancelMuxUpload } = await import('@/app/courses/mux-actions')
-    const result = await cancelMuxUpload('lesson-1')
-    expect(result).toEqual({ error: 'Forbidden' })
-  })
-
-  it('cancels the upload ID when no asset exists yet', async () => {
-    setupAdmin()
-    mockLessonSelect.mockResolvedValue({
-      data: { id: 'lesson-1', mux_upload_id: 'up_1', mux_asset_id: null, course_id: 'course-1' },
-      error: null,
-    })
-    mockLessonUpdate.mockResolvedValue({ error: null })
-    muxUploadsCancel.mockResolvedValue({})
-
-    const { cancelMuxUpload } = await import('@/app/courses/mux-actions')
-    const result = await cancelMuxUpload('lesson-1')
-
-    expect(muxUploadsCancel).toHaveBeenCalledWith('up_1')
-    expect(result).toEqual({ success: true })
-  })
-
-  it('deletes the asset when mux_asset_id is present', async () => {
-    setupAdmin()
-    mockLessonSelect.mockResolvedValue({
-      data: { id: 'lesson-1', mux_upload_id: null, mux_asset_id: 'asset_1', course_id: 'course-1' },
-      error: null,
-    })
-    mockLessonUpdate.mockResolvedValue({ error: null })
-    muxAssetsDelete.mockResolvedValue({})
-
-    const { cancelMuxUpload } = await import('@/app/courses/mux-actions')
-    const result = await cancelMuxUpload('lesson-1')
-
-    expect(muxAssetsDelete).toHaveBeenCalledWith('asset_1')
-    expect(muxUploadsCancel).not.toHaveBeenCalled()
-    expect(result).toEqual({ success: true })
-  })
-
-  it('returns error when lesson is not found', async () => {
-    setupAdmin()
-    mockLessonSelect.mockResolvedValue({ data: null, error: null })
-    const { cancelMuxUpload } = await import('@/app/courses/mux-actions')
-    const result = await cancelMuxUpload('lesson-1')
-    expect(result).toEqual({ error: 'Lección no encontrada' })
-  })
-})
-
-// ─── deleteMuxAsset ───────────────────────────────────────────────────────────
-
-describe('deleteMuxAsset', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-  })
-
-  it('returns { error: "Unauthorized" } when not logged in', async () => {
-    setupUnauthorized()
-    const { deleteMuxAsset } = await import('@/app/courses/mux-actions')
-    const result = await deleteMuxAsset('lesson-1')
-    expect(result).toEqual({ error: 'Unauthorized' })
-    expect(muxAssetsDelete).not.toHaveBeenCalled()
-  })
-
-  it('returns { error: "Forbidden" } for non-admin user', async () => {
-    setupForbidden()
-    const { deleteMuxAsset } = await import('@/app/courses/mux-actions')
-    const result = await deleteMuxAsset('lesson-1')
-    expect(result).toEqual({ error: 'Forbidden' })
-  })
-
-  it('returns error when lesson is not found', async () => {
-    setupAdmin()
-    mockLessonSelect.mockResolvedValue({ data: null, error: null })
-    const { deleteMuxAsset } = await import('@/app/courses/mux-actions')
-    const result = await deleteMuxAsset('lesson-1')
-    expect(result).toEqual({ error: 'Lección no encontrada' })
-  })
-
-  it('deletes the Mux asset and clears lesson fields', async () => {
-    setupAdmin()
-    mockLessonSelect.mockResolvedValue({
-      data: { id: 'lesson-1', mux_asset_id: 'asset_1', course_id: 'course-1' },
-      error: null,
-    })
-    mockLessonUpdate.mockResolvedValue({ error: null })
-    muxAssetsDelete.mockResolvedValue({})
-
-    const { deleteMuxAsset } = await import('@/app/courses/mux-actions')
-    const result = await deleteMuxAsset('lesson-1')
-
-    expect(muxAssetsDelete).toHaveBeenCalledWith('asset_1')
-    expect(result).toEqual({ success: true })
-  })
-
-  it('still clears lesson fields if asset has no mux_asset_id', async () => {
-    setupAdmin()
-    mockLessonSelect.mockResolvedValue({
-      data: { id: 'lesson-1', mux_asset_id: null, course_id: 'course-1' },
-      error: null,
-    })
-    mockLessonUpdate.mockResolvedValue({ error: null })
-
-    const { deleteMuxAsset } = await import('@/app/courses/mux-actions')
-    const result = await deleteMuxAsset('lesson-1')
-
-    expect(muxAssetsDelete).not.toHaveBeenCalled()
-    expect(result).toEqual({ success: true })
-  })
-})
 
 // ─── addMuxAudioTrack ─────────────────────────────────────────────────────────
 
