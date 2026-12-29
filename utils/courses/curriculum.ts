@@ -72,6 +72,7 @@ async function leerTemario(): Promise<Curriculum | null> {
     .from('lessons')
     .select('id, title, order, parent_lesson_id, duration')
     .eq('course_id', COURSE_ID)
+    .eq('is_published', true)
     .order('order', { ascending: true })
 
   // El error se propaga para que `unstable_cache` no lo guarde; un curso sin

@@ -56,6 +56,16 @@ upload in Mux, or a video could be published and deleted at once.
 `deleteLesson` ([app/courses/delete-lesson-action.ts](app/courses/delete-lesson-action.ts))
 refuses lessons with sub-lessons and the two emailed ones (`EXTRA_FREE_LESSON_IDS`).
 
+**Lesson drafts.** `lessons.is_published = false` hides a lesson from everyone but
+admins. New lessons are created as drafts; `setLessonPublished`
+([app/courses/publish-lesson-action.ts](app/courses/publish-lesson-action.ts)) is the
+only thing that flips it, and it sets `release_date` the first time. The gate is a
+RESTRICTIVE RLS policy ([supabase/2026_12_lesson_drafts.sql](supabase/2026_12_lesson_drafts.sql)),
+so **any service-role read of `lessons` meant for students or the public must filter
+`is_published` itself** (curriculum, free lesson, certificate count, course lesson
+count). `getCachedLessonsForCourse` returns drafts too, for admins: filter by role
+after reading. A published lesson never hangs from a draft parent.
+
 ### Admin panel queries
 
 `course_purchases`, `subscriptions`, `submissions` and `lesson_progress` reference

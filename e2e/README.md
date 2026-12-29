@@ -14,6 +14,7 @@ Smoke tests covering anonymous, authenticated, and admin flows across the main f
 | `admin.spec.ts` | Create lesson, tracks manager visibility | `E2E_ADMIN_*` |
 | `admin-crud.spec.ts` | Create course (unpublished), edit course form state, submissions page access | `E2E_ADMIN_*` |
 | `admin-panel.spec.ts` | Payments, submissions, totals over 1,000 rows, contact messages, video replacement and lesson deletion (starts a fake Mux at `MUX_BASE_URL`) | local stack |
+| `lesson-drafts.spec.ts` | Draft lessons hidden from students in the web and in the database, publish/unpublish, certificate with a draft in the course | local stack |
 
 Tests that require env vars **skip** automatically when those vars are missing.
 

@@ -17,6 +17,7 @@ type LessonItem = {
   order: number;
   parent_lesson_id?: string | null;
   is_free: boolean;
+  is_published: boolean;
 };
 
 type LessonNode = LessonItem & {
@@ -120,8 +121,10 @@ export default function LessonView({
 }: Props) {
   const { t } = useLanguage();
   const completedSet = new Set(completedLessonIds);
-  const completedCount = allLessons.filter(l => completedSet.has(l.id)).length;
-  const total = allLessons.length;
+  // Un administrador recibe también los borradores: se listan, pero no cuentan.
+  const published = allLessons.filter(l => l.is_published);
+  const completedCount = published.filter(l => completedSet.has(l.id)).length;
+  const total = published.length;
   const progressPct = total > 0 ? Math.round((completedCount / total) * 100) : 0;
 
   const lessonTree = buildLessonTree(allLessons);
@@ -218,7 +221,10 @@ export default function LessonView({
                     <span className={styles.lessonOrder} aria-hidden="true">
                       {l.displayNumber}
                     </span>
-                    <span className={styles.lessonTitleText}>{l.title}</span>
+                    <span className={styles.lessonTitleText}>
+                      {l.title}
+                      {!l.is_published && <span className={styles.draftTag}> · Borrador</span>}
+                    </span>
                     <span className={styles.lessonStatus} aria-hidden="true">
                       {isCompleted ? (
                         <Check size={14} strokeWidth={2.6} />

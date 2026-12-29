@@ -8,6 +8,8 @@ export type LessonSidebarRow = {
   order: number
   parent_lesson_id: string | null
   is_free: boolean
+  /** false = borrador. La caché es común: quien la usa los quita si no es admin. */
+  is_published: boolean
 }
 
 // Uses the service-role client: unstable_cache forbids reading cookies(), which
@@ -20,11 +22,11 @@ export const getCachedLessonsForCourse = (courseId: string) =>
       const supabase = createSupabaseAdmin()
       const { data } = await supabase
         .from('lessons')
-        .select('id, title, order, parent_lesson_id, is_free')
+        .select('id, title, order, parent_lesson_id, is_free, is_published')
         .eq('course_id', courseId)
         .order('order', { ascending: true })
       return (data ?? []).map(row => ({ ...row, is_free: row.is_free ?? false }))
     },
-    ['lessons-sidebar', courseId],
+    ['lessons-sidebar-v2', courseId],
     { revalidate: 300, tags: [`course:${courseId}:lessons`] }
   )()

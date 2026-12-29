@@ -38,6 +38,7 @@ async function leerClaseGratis(): Promise<FreeLesson | null> {
     .select('id, title, description, thumbnail_url, mux_playback_id, course_id')
     .eq('course_id', COURSE_ID)
     .eq('is_free', true)
+    .eq('is_published', true)
     .eq('mux_status', 'ready')
     .order('order', { ascending: true })
     .limit(1)

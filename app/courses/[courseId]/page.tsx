@@ -116,7 +116,7 @@ export default async function CourseDetailPage(props: { params: Promise<{ course
     { count: lessonCount },
   ] = await Promise.all([
     supabase.from('lessons')
-      .select('id, title, order, release_date, parent_lesson_id')
+      .select('id, title, order, release_date, parent_lesson_id, is_published')
       .eq('course_id', params.courseId)
       .order('order', { ascending: true }),
     supabase.from('profiles').select('role, full_name').eq('id', user.id).single(),
@@ -129,7 +129,8 @@ export default async function CourseDetailPage(props: { params: Promise<{ course
     createSupabaseAdmin()
       .from('lessons')
       .select('id', { count: 'exact', head: true })
-      .eq('course_id', params.courseId),
+      .eq('course_id', params.courseId)
+      .eq('is_published', true),
   ])
 
   if (lessonsError) console.error('Error fetching lessons:', lessonsError)
