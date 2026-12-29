@@ -1,5 +1,6 @@
 import type Stripe from 'stripe';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { recordPurchase } from '@/utils/checkout/record-purchase';
 import { alertaCritica } from '@/utils/alerta';
 
 export type ProvisionResult = { ok: true; userId: string } | { ok: false; reason: string };
@@ -59,7 +60,7 @@ export async function provisionGuestPurchase(
   }
 
   // 3. Registrar compra (idempotente sobre stripe_session_id)
-  const purchase: Record<string, unknown> = {
+  const recorded = await recordPurchase(admin, {
     user_id: userId,
     course_id: courseId,
     stripe_session_id: session.id,
@@ -68,20 +69,14 @@ export async function provisionGuestPurchase(
       ? session.payment_intent
       : session.payment_intent?.id ?? null,
     amount_paid: session.amount_total ?? null,
-  };
-  if (opts.isDemo) purchase.is_demo = true;
-  if (opts.source) purchase.source = opts.source;
+    ...(opts.isDemo ? { is_demo: true } : {}),
+    ...(opts.source ? { source: opts.source } : {}),
+  }, session.created);
 
-  const { error: purchaseError } = await admin
-    .from('course_purchases')
-    .upsert(purchase, { onConflict: 'stripe_session_id', ignoreDuplicates: true });
-  if (purchaseError) {
-    // course_purchases also has UNIQUE(user_id, course_id). A repeat purchase
-    // of the same course by the same user (different stripe_session_id) hits
-    // that constraint instead of the onConflict target above — the user
-    // already owns the course, so treat it as idempotent success rather than
-    // failing the webhook and triggering a Stripe retry storm.
-    if (purchaseError.code === '23505') {
+  if (recorded.status === 'duplicada' || recorded.status === 'error') {
+    // Already owns the course through another payment: idempotent success
+    // rather than failing the webhook and triggering a Stripe retry storm.
+    if (recorded.status === 'duplicada') {
       // Mismo caso que en provision-registration: pago repetido de un curso que
       // ya se tenía. Aquí no había ni siquiera un console.error.
       alertaCritica('Cobro duplicado: el comprador ya tenía el curso, hay que reembolsar', {
@@ -91,7 +86,7 @@ export async function provisionGuestPurchase(
       });
       return { ok: true, userId };
     }
-    return { ok: false, reason: `purchase-error:${purchaseError.message}` };
+    return { ok: false, reason: `purchase-error:${recorded.message}` };
   }
 
   // 4. Vincular stripe_customer_id si viene y no está puesto

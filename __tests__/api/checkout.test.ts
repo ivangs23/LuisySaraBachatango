@@ -35,6 +35,8 @@ vi.mock('@/utils/stripe/server', () => ({
 const mockCourseData = { title: 'Test Course', price_eur: 49 }
 const mockSupabaseFrom = vi.fn()
 const mockGetUser = vi.fn()
+/** Compra previa sin reembolsar del usuario, o null. */
+const mockOwned = vi.fn().mockResolvedValue({ data: null, error: null })
 const mockAdminUpsert = vi.fn().mockResolvedValue({ error: null })
 
 vi.mock('@/utils/supabase/server', () => ({
@@ -46,12 +48,14 @@ vi.mock('@/utils/supabase/server', () => ({
 
 vi.mock('@supabase/supabase-js', () => ({
   createClient: vi.fn().mockReturnValue({
-    from: vi.fn().mockReturnValue({
+    from: (t: string) => ({
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
       is: vi.fn().mockReturnThis(),
       single: vi.fn().mockResolvedValue({ data: { stripe_customer_id: null }, error: null }),
-      maybeSingle: vi.fn().mockResolvedValue({ data: { stripe_customer_id: 'cus_test' }, error: null }),
+      maybeSingle: () => t === 'course_purchases'
+        ? mockOwned()
+        : Promise.resolve({ data: { stripe_customer_id: 'cus_test' }, error: null }),
       update: vi.fn().mockReturnThis(),
       upsert: mockAdminUpsert,
     }),
@@ -202,6 +206,22 @@ describe('POST /api/checkout — demo web', () => {
       }),
       expect.any(Object)
     )
+  })
+
+  it('ya tiene el curso: va al curso, sin abrir otro pago', async () => {
+    mockOwned.mockResolvedValueOnce({ data: { id: 'p1' }, error: null })
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'user-1', email: 'u@test.com' } } })
+    mockSupabaseFrom.mockReturnValue({
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      single: vi.fn().mockResolvedValue({ data: { title: 'Curso', price_eur: 49, is_published: true }, error: null }),
+    })
+    const { POST } = await import('@/app/api/checkout/route')
+    const res = await POST(makeRequest({ courseId: 'course-1' }))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ url: '/courses/course-1', alreadyOwned: true })
+    expect(mockSessionCreate).not.toHaveBeenCalled()
+    expect(mockCustomerCreate).not.toHaveBeenCalled()
   })
 
   it('demo web already-owns (23505): upsert falla con código 23505 → 200 idempotente', async () => {

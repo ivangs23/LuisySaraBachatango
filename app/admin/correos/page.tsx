@@ -166,8 +166,8 @@ export default async function CorreosPage() {
 
       <p className={styles.footnote}>
         «Entregado» quiere decir que el servidor de correo de la persona lo aceptó: si dice que no le ha
-        llegado, que mire en spam o en Promociones. «No se envía»: compras hechas con la sesión iniciada
-        o accesos dados a mano, en los que la web no manda este correo; se puede mandar igual. Las fichas
+        llegado, que mire en spam o en Promociones. «No se envía»: accesos dados a mano,
+        en los que la web no manda este correo; se puede mandar igual. Las fichas
         de los alumnos están en <Link href="/admin/alumnos">Alumnos</Link>.
       </p>
     </div>

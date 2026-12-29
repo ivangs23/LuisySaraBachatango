@@ -38,7 +38,7 @@ export type EstadoCorreo =
   | 'spam'
   | 'fallido'
   | 'no-enviado'
-  /** La web no manda este correo en este caso (compra con la sesión iniciada, alta manual). */
+  /** La web no manda este correo en este caso (alta manual). */
   | 'no-aplica'
   /** No se pudo leer Resend. */
   | 'desconocido'
@@ -162,7 +162,7 @@ async function cargarPanel(nowMs: number): Promise<PanelCorreos> {
     const perfil = perfiles.get(c.user_id)
     const email = (perfil?.email ?? '').toLowerCase()
     const atMs = Date.parse(c.created_at)
-    const seEnviaSolo = c.source === 'landing'
+    const seEnviaSolo = c.source === 'landing' || c.source === 'web'
     const encontrado = email ? buscarCorreo(enviados, email, PURCHASE_CONFIRMATION_SUBJECT, atMs - MARGEN_MS) : null
     const estado = clasificar({ encontrado, resendOk: resend.ok, atMs, nowMs, seEnviaSolo })
     const reembolsada = !!c.refunded_at
@@ -182,9 +182,7 @@ async function cargarPanel(nowMs: number): Promise<PanelCorreos> {
         : estado === 'spam'
           ? 'Lo marcó como spam: no reenviar'
           : estado === 'no-aplica'
-            ? c.source === 'web'
-              ? 'Compró con la sesión iniciada: la web no manda este correo'
-              : 'Acceso dado a mano: la web no manda este correo'
+            ? 'Acceso dado a mano: la web no manda este correo'
             : null,
     }
   })

@@ -1,10 +1,13 @@
 import type { Metadata } from 'next';
+import { after } from 'next/server';
 import { stripe } from '@/utils/stripe/server';
 import { createClient as createSupabaseAdmin } from '@supabase/supabase-js';
 import { createClient } from '@/utils/supabase/server';
 import { isTestPurchaseMode } from '@/utils/demo/test-mode';
 import { maskEmail } from '@/utils/sanitize';
 import { provisionFromPending } from '@/utils/checkout/provision-registration';
+import { sesionLiquidada } from '@/utils/checkout/session-status';
+import { reportPurchaseToMeta } from '@/utils/analytics/report-purchase';
 import PurchaseTracking from './PurchaseTracking';
 import styles from './gracias.module.css';
 import { alertaCritica } from '@/utils/alerta'
@@ -76,7 +79,7 @@ export default async function GraciasPage(props: { searchParams: Promise<{ sessi
   if (session_id) {
     try {
       const session = await stripe.checkout.sessions.retrieve(session_id);
-      paid = session.payment_status === 'paid';
+      paid = sesionLiquidada(session);
 
       // Red de seguridad contra el limbo: si el pago entró pero el webhook aún
       // no concedió el acceso, se aprovisiona aquí mismo.
@@ -105,6 +108,9 @@ export default async function GraciasPage(props: { searchParams: Promise<{ sessi
           if (!yaConcedida) {
             console.warn('[gracias] pago sin acceso concedido, aprovisionando desde la página: %s', session.id);
             const r = await provisionFromPending(session, admin);
+            // Esta visita se adelantó al webhook, que ya no reportará la
+            // venta. Se manda después de responder para no retrasar la página.
+            if (r.ok && r.genuineInsert) after(() => reportPurchaseToMeta(session));
             if (!r.ok) {
               alertaCritica('Pago sin acceso: la reparación desde /gracias también falló', {
                 sesion: session.id, motivo: r.reason,
@@ -137,7 +143,7 @@ export default async function GraciasPage(props: { searchParams: Promise<{ sessi
         {paid ? (
           <>
             <PurchaseTracking transactionId={session_id ?? ''} value={importe} currency={moneda} />
-            <h1 className={styles.title}>¡Pago recibido! 🎉</h1>
+            <h1 className={styles.title}>{importe > 0 ? '¡Pago recibido! 🎉' : '¡Ya tienes el curso! 🎉'}</h1>
             {/* Un solo mensaje: qué hacer ahora y por dónde empezar. */}
             <p className={styles.body}>
               Te hemos enviado un email{email && <> a <strong>{email}</strong></>} para crear tu

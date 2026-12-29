@@ -1,5 +1,6 @@
 'use server'
 
+import { sesionLiquidada } from '@/utils/checkout/session-status'
 import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
@@ -185,7 +186,7 @@ export async function verifyStripeSession(sessionId: string) {
   try {
     const session = await stripe.checkout.sessions.retrieve(sessionId);
 
-    if (session.payment_status !== 'paid') {
+    if (!sesionLiquidada(session)) {
       return { success: false, error: 'Payment not completed' }
     }
 

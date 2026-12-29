@@ -116,6 +116,16 @@ All translations live in `utils/dictionaries.ts` as a single typed object with k
 - `/api/webhooks/stripe` — handles `checkout.session.completed`, `customer.subscription.updated/deleted`; writes to `subscriptions` and `course_purchases` tables
 - `profile/actions.ts#verifyStripeSession` — alternative verification path used after redirect back from Stripe
 
+All three paid paths store the purchase through `recordPurchase()`
+([utils/checkout/record-purchase.ts](utils/checkout/record-purchase.ts)). Its
+`'nueva'` result is the exactly-once signal for the email and for Meta. It tells
+a real double payment (`'duplicada'`, alert to refund) from the webhook and
+`/gracias` racing with the same session, and reactivates a refunded row when the
+person buys again. Only a session created **after** the refund can do that;
+otherwise reopening an old `/gracias` URL would give refunded access back. Both
+checkouts call `ownsCourse()` first and never open a payment for a course the
+buyer already has.
+
 `STRIPE_CONFIG` in [utils/stripe/config.ts](utils/stripe/config.ts) holds subscription price IDs. Currency is always EUR.
 
 ### Transactional Email Monitoring (`/admin/correos`)
@@ -144,7 +154,8 @@ unmatchable.
   Resend rejects the key (nothing is going out). Cached 5 min, refreshed at once by
   a manual send (`updateTag`).
 - A purchase whose buyer has already signed in is shown but not counted.
-  `source: 'web'` purchases (logged-in checkout) never get this email by design.
+  `source: 'web'` purchases (logged-in checkout) get it too since the end of December 2026
+  (webhook, on a genuine insert); before that they never did.
 
 ### Meta Ads Conversion Tracking
 
@@ -174,9 +185,12 @@ checkout time, because that is the only place the `ls_consent` cookie is
 readable. The webhook obeys that stamp and sends nothing when it is not `'1'`;
 a missing key counts as no. Browser events gate on `useConsent()` as usual.
 
-**Exactly once.** The server Purchase fires only when `provisionFromPending`
-returns `genuineInsert: true` — the `course_purchases` row was really inserted,
-the same signal that gates the welcome email. A Stripe redelivery does not
+**Exactly once.** The server Purchase (`reportPurchaseToMeta`,
+[utils/analytics/report-purchase.ts](utils/analytics/report-purchase.ts)) fires only
+when `provisionFromPending` returns `genuineInsert: true` — the `course_purchases`
+row was really inserted, the same signal that gates the welcome email. Whoever
+inserted it reports it: usually the webhook, or `/gracias` when the buyer comes
+back first. Free orders (100 % coupon) are not reported. A Stripe redelivery does not
 re-report. Meta's `event_id` dedup is the second net.
 
 **Never breaks a sale.** `sendPurchaseToMeta` does not throw, has a 5s timeout,

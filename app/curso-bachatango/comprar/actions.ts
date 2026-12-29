@@ -9,6 +9,7 @@ import { stripe } from '@/utils/stripe/server';
 import { STRIPE_CONFIG } from '@/utils/stripe/config';
 import { isTestPurchaseMode, readTestCookie } from '@/utils/demo/test-mode';
 import { canProvisionInline } from '@/utils/checkout/demo-provision-guard';
+import { ownsCourse } from '@/utils/checkout/record-purchase';
 import { provisionFromPending } from '@/utils/checkout/provision-registration';
 import { validateRegistration } from '@/utils/checkout/registration-validation';
 import { rateLimit, rateLimitKey } from '@/utils/rate-limit';
@@ -95,6 +96,14 @@ export async function landingCheckout(formData: FormData): Promise<void> {
     redirect(await back('course'));
   }
   const amountExpected = Math.round(course.price_eur * 100);
+
+  // Quien ya tiene el curso con este correo no paga otra vez. El mensaje revela
+  // que ese correo es de un alumno; se acepta porque la alternativa es cobrar
+  // dos veces y devolver a mano, y los límites de arriba impiden sondear
+  // correos en masa (30 envíos por IP y día).
+  const { data: perfil } = await admin
+    .from('profiles').select('id').eq('email', emailForKey).maybeSingle();
+  if (perfil && await ownsCourse(admin, perfil.id as string, courseId)) redirect(await back('owned'));
 
   // NOTE: we intentionally do NOT dedupe prior pending rows by email here. The
   // email is unauthenticated, so a delete-by-email would let an attacker wipe a

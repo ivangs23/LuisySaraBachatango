@@ -120,11 +120,10 @@ describe('getEmailPanel · compras', () => {
     expect(p.compras[0]).toMatchObject({ estado: 'rebotado', necesitaAccion: true })
   })
 
-  it('compra con la sesión iniciada: la web no manda el correo, no es un fallo pero se puede mandar', async () => {
+  it('compra con la sesión iniciada: el correo se espera igual que en la landing', async () => {
     conCompras([compra('ana', { source: 'web' })])
     const p = await getEmailPanel()
-    expect(p.compras[0]).toMatchObject({ estado: 'no-aplica', necesitaAccion: false, reenviable: true })
-    expect(p.compras[0].nota).toMatch(/sesión iniciada/)
+    expect(p.compras[0]).toMatchObject({ estado: 'no-enviado', reenviable: true })
   })
 
   it('reembolsada: ni cuenta ni se puede mandar un «ya tienes acceso»', async () => {

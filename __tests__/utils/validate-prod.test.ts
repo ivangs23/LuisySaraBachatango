@@ -14,6 +14,13 @@ describe('assertProdEnv', () => {
     } as NodeJS.ProcessEnv)).not.toThrow()
   })
 
+  it('base de datos local de las pruebas: no exige claves reales, salvo en Vercel', () => {
+    const e2e = { NODE_ENV: 'production', NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321', STRIPE_SECRET_KEY: 'sk_test_x' }
+    expect(() => assertProdEnv(e2e as NodeJS.ProcessEnv)).not.toThrow()
+    expect(() => assertProdEnv({ ...e2e, VERCEL: '1' } as NodeJS.ProcessEnv)).toThrow(/STRIPE_SECRET_KEY/)
+    expect(() => assertProdEnv({ ...e2e, NEXT_PUBLIC_SUPABASE_URL: 'http://localhost.evil.com' } as NodeJS.ProcessEnv)).toThrow()
+  })
+
   it('throws on test stripe key in production', () => {
     expect(() => assertProdEnv({
       NODE_ENV: 'production',

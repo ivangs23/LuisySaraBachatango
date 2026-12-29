@@ -13,6 +13,9 @@ const H = vi.hoisted(() => ({
   courseSingle: vi.fn().mockResolvedValue({ data: { title: 'Curso', price_eur: 129 }, error: null }),
   pendingInsert: vi.fn().mockResolvedValue({ data: { id: 'pend-1' }, error: null }),
   pendingInsertPayload: null as Record<string, unknown> | null,
+  /** Cuenta que ya existe con ese correo, y su compra sin reembolsar. */
+  profile: vi.fn().mockResolvedValue({ data: null, error: null }),
+  owned: vi.fn().mockResolvedValue({ data: null, error: null }),
   pendingDelete: vi.fn().mockResolvedValue({ error: null }),
   redirect: vi.fn((u: string) => { throw new Error('REDIRECT:' + u) }),
   rateLimit: vi.fn().mockResolvedValue({ ok: true, retryAfter: 0 }),
@@ -41,6 +44,8 @@ vi.mock('@supabase/supabase-js', () => ({
       ? { insert: (payload: Record<string, unknown>) => { H.pendingInsertPayload = payload; return { select: () => ({ single: H.pendingInsert }) } }, delete: () => ({ eq: (_c: string, v: string) => H.pendingDelete(v) }) }
       : t === 'landing_events'
         ? { insert: (payload: Record<string, unknown>) => { H.eventInsertPayload = payload; return H.eventInsert() } }
+        : t === 'profiles' ? { select: () => ({ eq: (_c: string, v: string) => ({ maybeSingle: () => H.profile(v) }) }) }
+        : t === 'course_purchases' ? { select: () => ({ eq: () => ({ eq: () => ({ is: () => ({ maybeSingle: H.owned }) }) }) }) }
         : { select: () => ({ eq: () => ({ eq: () => ({ single: H.courseSingle }) }) }) },
   }),
 }))
@@ -71,6 +76,31 @@ beforeEach(() => {
   H.demoMode.mockReturnValue(true)
   H.eventInsert.mockResolvedValue({ error: null })
   H.eventInsertPayload = null
+})
+
+describe('landingCheckout: quien ya tiene el curso no paga otra vez', () => {
+  it('avisa sin guardar datos ni abrir el pago, aunque escriba el correo en mayúsculas', async () => {
+    H.profile.mockResolvedValueOnce({ data: { id: 'u1' }, error: null })
+    H.owned.mockResolvedValueOnce({ data: { id: 'p1' }, error: null })
+    const f = fd({ ...valid, email: 'ANA@example.com' })
+    const url = await landingCheckout(f).catch(getRedirectUrl)
+    expect(url).toBe('/curso-bachatango/comprar?courseId=c1&error=owned')
+    expect(H.profile).toHaveBeenCalledWith('ana@example.com')
+    expect(H.pendingInsertPayload).toBeNull()
+    expect(H.sessionCreate).not.toHaveBeenCalled()
+  })
+
+  it('con cuenta pero sin el curso (o reembolsado), compra normal', async () => {
+    H.profile.mockResolvedValueOnce({ data: { id: 'u1' }, error: null })
+    expect(await landingCheckout(formularioValido()).catch(getRedirectUrl)).toBe('https://checkout.stripe.com/x')
+  })
+
+  it('si no se puede comprobar, se sigue vendiendo', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    H.profile.mockResolvedValueOnce({ data: { id: 'u1' }, error: null })
+    H.owned.mockResolvedValueOnce({ data: null, error: { message: 'boom' } })
+    expect(await landingCheckout(formularioValido()).catch(getRedirectUrl)).toBe('https://checkout.stripe.com/x')
+  })
 })
 
 describe('landingCheckout (formulario reducido)', () => {
