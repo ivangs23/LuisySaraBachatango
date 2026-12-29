@@ -94,9 +94,11 @@ describe('sendNotification', () => {
   it('inserts notification', async () => {
     const { sendNotification } = await import('@/app/admin/alumnos/actions')
     await sendNotification('u1', 'Hola', 'Mensaje')
-    expect(mockInsert).toHaveBeenCalledWith(expect.objectContaining({
-      user_id: 'u1', title: 'Hola', body: 'Mensaje', type: 'admin_message',
-    }))
+    // Objeto exacto, no objectContaining: el fallo original era una columna que
+    // no existe (`body`) y un tipo que el CHECK de la tabla rechaza.
+    expect(mockInsert).toHaveBeenCalledWith({
+      user_id: 'u1', title: 'Hola', message: 'Mensaje', type: 'generic',
+    })
   })
 
   it('rejects empty title', async () => {

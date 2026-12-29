@@ -18,6 +18,14 @@ vi.mock('next/headers', () => ({
   headers: async () => new Headers(),
 }))
 
+const afterMock = vi.fn((cb: () => unknown) => cb())
+vi.mock('next/server', () => ({ after: (cb: () => unknown) => afterMock(cb) }))
+
+const notifyMock = vi.fn()
+vi.mock('@/utils/email/contact-notification', () => ({
+  sendContactNotification: (...a: unknown[]) => notifyMock(...a),
+}))
+
 import { submitContact } from '@/app/actions/contact'
 
 function fd(values: Record<string, string>): FormData {
@@ -27,7 +35,7 @@ function fd(values: Record<string, string>): FormData {
 }
 
 describe('submitContact', () => {
-  beforeEach(() => insertMock.mockClear())
+  beforeEach(() => { insertMock.mockClear(); notifyMock.mockClear() })
 
   it('rejects empty name', async () => {
     const result = await submitContact(fd({ email: 'a@b.c', message: 'longenough message' }))
@@ -55,6 +63,9 @@ describe('submitContact', () => {
       email: 'a@b.c',
       message: 'longenough message of work',
     }))
+    expect(notifyMock).toHaveBeenCalledWith({
+      name: 'Ana', email: 'a@b.c', message: 'longenough message of work', inquiryType: 'general',
+    })
   })
 
   it('returns server_error on db failure', async () => {
@@ -63,6 +74,7 @@ describe('submitContact', () => {
       name: 'Ana', email: 'a@b.c', message: 'longenough message of work'
     }))
     expect(result).toEqual({ error: 'server_error' })
+    expect(notifyMock).not.toHaveBeenCalled()
   })
 
   it('returns rate_limit when rate limiter denies', async () => {

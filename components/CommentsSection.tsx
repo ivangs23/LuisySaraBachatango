@@ -46,6 +46,8 @@ export default function CommentsSection({ lessonId, courseId }: CommentsSectionP
 
   useEffect(() => {
     let cancelled = false;
+    // Sincroniza con datos nuevos del servidor.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsLoading(true);
     setLoadError(false);
     getComments(lessonId)

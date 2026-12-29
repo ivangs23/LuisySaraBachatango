@@ -184,6 +184,9 @@ export default function NotificationBell() {
                   tabIndex={0}
                 >
                   {renderText(n, t.notifications)}
+                  {n.type === 'generic' && n.title && n.message && (
+                    <p className={styles.itemMessage}>{n.message}</p>
+                  )}
                 </li>
               ))}
             </ul>
