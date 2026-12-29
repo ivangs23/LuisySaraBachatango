@@ -53,7 +53,8 @@ jobs:
   # base de datos local con la estructura de producción y datos inventados.
   # No usa secretos ni toca ningún servicio real.
   e2e:
-    runs-on: ubuntu-latest
+    # Fija: Playwright 1.59 no tiene navegador para ubuntu-26.04 (`latest`).
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Checkout
