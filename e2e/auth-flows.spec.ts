@@ -14,8 +14,10 @@ import { loginAs } from './fixtures/auth'
  * Logout requires E2E_USER_EMAIL/PASSWORD.
  */
 
-const userEmail = process.env.E2E_USER_EMAIL
-const userPassword = process.env.E2E_USER_PASSWORD
+// Cerrar sesión la cierra en todos los dispositivos de la cuenta. Con una cuenta
+// propia no expulsa a las demás pruebas, que corren a la vez.
+const userEmail = process.env.E2E_LOGOUT_EMAIL ?? process.env.E2E_USER_EMAIL
+const userPassword = process.env.E2E_LOGOUT_PASSWORD ?? process.env.E2E_USER_PASSWORD
 
 test.describe('Signup form', () => {
   test('renders email, name, password fields and submit button', async ({ page }) => {

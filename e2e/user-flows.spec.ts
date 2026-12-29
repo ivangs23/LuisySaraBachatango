@@ -18,7 +18,7 @@ test.describe('Authenticated user', () => {
     await loginAs(page, userEmail!, userPassword!)
     await page.goto('/profile')
 
-    await expect(page.getByRole('heading', { name: /Mi Perfil|My Profile/i })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Tu información personal/i })).toBeVisible()
     await expect(page.locator('#fullName')).toBeVisible()
     await expect(page.locator('#instagram')).toBeVisible()
     await expect(page.locator('#facebook')).toBeVisible()
@@ -60,7 +60,7 @@ test.describe('Authenticated user', () => {
     await loginAs(page, userEmail!, userPassword!)
     await page.goto('/dashboard')
     await expect(
-      page.getByRole('heading', { name: /Mis Cursos|My Courses/i })
+      page.getByRole('heading', { name: /Mis Cursos|My Courses/i, level: 1 })
     ).toBeVisible()
   })
 
@@ -82,9 +82,11 @@ test.describe('Authenticated user', () => {
     await page.locator('#content').fill('Post automated from Playwright e2e suite.')
     await page.getByRole('button', { name: /Publicar|Publish/i }).click()
 
-    // The submitPost action redirects to the post detail page.
-    await page.waitForURL(/\/community\/[^/]+$/, { timeout: 10_000 })
-    await expect(page.getByRole('heading', { name: new RegExp(postTitle) })).toBeVisible()
+    // Publicar devuelve a la lista; de ahí se entra al post.
+    await page.waitForURL(/\/community$/, { timeout: 10_000 })
+    await page.getByRole('link', { name: new RegExp(postTitle) }).first().click()
+    await page.waitForURL(/\/community\/[0-9a-f-]{36}$/, { timeout: 10_000 })
+    await expect(page.getByRole('heading', { name: new RegExp(postTitle), level: 1 })).toBeVisible()
 
     // Post a comment on the newly-created post.
     const commentTextarea = page.locator('form textarea[name="content"]')

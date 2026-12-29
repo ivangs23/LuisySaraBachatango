@@ -22,7 +22,7 @@ test.describe('Authenticated user flows', () => {
     await page.goto('/dashboard')
     // Dashboard renders t.dashboard.title = "Mis Cursos" (es)
     await expect(
-      page.getByRole('heading', { name: /Mis Cursos|My Courses/i })
+      page.getByRole('heading', { name: /Mis Cursos|My Courses/i, level: 1 })
     ).toBeVisible()
   })
 

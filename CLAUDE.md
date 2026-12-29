@@ -19,6 +19,8 @@ npm run lint         # ESLint
 npm run test         # Run all tests once
 npm run test:watch   # Watch mode
 npm run test:coverage # Coverage report
+npm run e2e:stack    # Local Supabase in Docker with fake data (never touches the cloud)
+npm run e2e:local    # Playwright against that local stack
 ```
 
 Run a single test file:
@@ -208,7 +210,7 @@ SQL migration files are in `supabase/`. The canonical schema is `supabase/schema
 
 Tests live in `__tests__/` with subfolders mirroring the source structure. Vitest runs in `node` environment by default; component tests opt into `jsdom` via a `// @vitest-environment jsdom` docblock at the top of each file (the old `environmentMatchGlobs` config was removed in Vitest 4). Supabase and Stripe are mocked in `vitest.setup.ts`. Coverage: `@vitest/coverage-v8` is a dev dependency; run `npm run test:coverage`.
 
-CI runs lint + `tsc --noEmit` + vitest + build on every push/PR (`.github/workflows/ci.yml`).
+CI runs lint + `tsc --noEmit` + vitest + build on every push/PR (`.github/workflows/ci.yml`), plus an `e2e` job that runs Playwright against the local stack. When adding a SQL migration, also add it to `AFTER_CANONICAL` in `scripts/e2e-stack.mjs` (see [e2e/README.md](e2e/README.md)).
 
 ## Required Environment Variables
 

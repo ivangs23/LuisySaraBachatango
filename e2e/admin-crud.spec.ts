@@ -39,7 +39,6 @@ test.describe('Admin CRUD flows', () => {
     await page.locator('#description').fill('Unpublished course created by Playwright e2e suite.')
     await page.locator('#year').fill('2030')
     await page.locator('#month').selectOption('1')
-    await page.locator('#category').selectOption('bachatango')
     // Leave courseType at default (membership). If the form renders priceEur
     // conditionally, we skip filling it.
     // Ensure isPublished is unchecked so this course never appears publicly.
@@ -48,11 +47,22 @@ test.describe('Admin CRUD flows', () => {
       await publishedCheckbox.uncheck()
     }
 
+    // La portada es obligatoria. PNG de 1×1.
+    await page.locator('#course-image').setInputFiles({
+      name: 'portada.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        'base64',
+      ),
+    })
+
     await page.getByRole('button', { name: /Crear Curso|Create Course/i }).click()
 
-    // Server action redirects to the new course detail page.
-    await page.waitForURL(/\/courses\/[0-9a-f-]{10,}$/i, { timeout: 15_000 })
-    await expect(page.getByRole('heading', { name: new RegExp(title) })).toBeVisible()
+    // Crear devuelve al catálogo; el curso oculto se ve en el panel.
+    await page.waitForURL(/\/courses$/, { timeout: 15_000 })
+    await page.goto('/admin/cursos')
+    await expect(page.getByText(title).first()).toBeVisible()
   })
 
   test('admin edit page loads with prepopulated fields', async ({ page }) => {
@@ -61,7 +71,7 @@ test.describe('Admin CRUD flows', () => {
     test.skip(!courseId, 'No published courses in DB to edit')
 
     await page.goto(`/courses/${courseId}/edit`)
-    await expect(page.getByRole('heading', { name: /Editar Curso|Edit Course/i })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /^Editar /, level: 1 })).toBeVisible()
     // Title input must carry a non-empty value (prepopulated from DB).
     const titleValue = await page.locator('#title').inputValue()
     expect(titleValue.length).toBeGreaterThan(0)
@@ -96,14 +106,13 @@ test.describe('Admin CRUD flows', () => {
     test.skip(!courseId, 'No published courses')
 
     await page.goto(`/courses/${courseId}`)
-    const firstLessonLink = page.locator(`a[href^="/courses/${courseId}/"]`).first()
-    if ((await firstLessonLink.count()) === 0) {
-      test.skip(true, 'Course has no lessons')
-      return
-    }
-    const lessonHref = await firstLessonLink.getAttribute('href')
-    const lessonId = lessonHref?.split('/').pop()
-    test.skip(!lessonId, 'Could not resolve lesson id')
+    // Solo enlaces a lecciones: `/courses/:id/edit` también empieza igual.
+    const lessonHref = await page.evaluate((id) => {
+      const isLesson = new RegExp(`^/courses/${id}/[0-9a-f-]{36}$`)
+      return Array.from(document.querySelectorAll('a')).map((a) => a.getAttribute('href') ?? '').find((h) => isLesson.test(h))
+    }, courseId)
+    test.skip(!lessonHref, 'Course has no lessons')
+    const lessonId = lessonHref!.split('/').pop()
 
     const submissionsPath = `/courses/${courseId}/${lessonId}/submissions`
     const response = await page.goto(submissionsPath)

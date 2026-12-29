@@ -1,0 +1,15 @@
+# Supabase local de las pruebas de navegador. Lo copia scripts/e2e-stack.mjs a
+# e2e/stack/.work/supabase; no describe ningún proyecto en la nube.
+project_id = "luisysara-e2e"
+
+[db]
+major_version = 17
+
+[db.seed]
+enabled = false
+
+[auth]
+site_url = "http://localhost:3000"
+
+[auth.rate_limit]
+sign_in_sign_ups = 1000

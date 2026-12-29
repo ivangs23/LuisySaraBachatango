@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test'
-const SP = process.env.SP!
 
 const PAGES = ['notice', 'privacy', 'cookies', 'terms', 'redes-sociales']
 
@@ -21,7 +20,7 @@ for (const slug of PAGES) {
     const overflow = await page.evaluate(() =>
       document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(overflow, 'la página hace scroll horizontal en móvil').toBeLessThanOrEqual(1)
-    await page.screenshot({ path: `${SP}/legal-${slug}.png`, fullPage: false })
+    await page.screenshot({ path: test.info().outputPath(`legal-${slug}.png`), fullPage: false })
   })
 }
 

@@ -7,6 +7,12 @@ const SUPABASE_HOST = SUPABASE_URL.replace(/^https?:\/\//, '') || '*.supabase.co
 // production project host if the env var is unset at build time.
 const SUPABASE_IMAGE_HOST = SUPABASE_URL.replace(/^https?:\/\//, '') || 'jytokoxbsykoyifzbjkd.supabase.co';
 
+// Solo con la base de datos local de las pruebas de navegador: en producción es
+// *.supabase.co y esto queda vacío.
+const LOCAL_SUPABASE_CONNECT = /^http:\/\/(127\.0\.0\.1|localhost):/.test(SUPABASE_URL)
+  ? ` ${SUPABASE_URL} ${SUPABASE_URL.replace(/^http/, 'ws')}`
+  : '';
+
 const nextConfig: NextConfig = {
   experimental: {
     serverActions: {
@@ -65,7 +71,7 @@ const nextConfig: NextConfig = {
               // hls.js (inside Mux Player) spawns blob: workers; without an
               // explicit worker-src, CSP3 falls back to default-src and blocks them.
               "worker-src 'self' blob:",
-              `connect-src 'self' https://*.supabase.co https://api.stripe.com https://*.mux.com https://www.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://connect.facebook.net https://www.facebook.com https://*.vercel-insights.com https://www.instagram.com https://graph.instagram.com`,
+              `connect-src 'self' https://*.supabase.co https://api.stripe.com https://*.mux.com https://www.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://connect.facebook.net https://www.facebook.com https://*.vercel-insights.com https://www.instagram.com https://graph.instagram.com${LOCAL_SUPABASE_CONNECT}`,
               "frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://open.spotify.com https://www.instagram.com https://www.facebook.com",
               "frame-ancestors 'none'",
               "base-uri 'self'",
